@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r111 · 20:47 · 50cca927";
+const BUILD = "r112 · 21:16 · 7ced2d55";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -3264,10 +3264,26 @@ function resetInputState() {
 function bindInput() {
   const cv = View.cv;
   const getP = e => toLogical(e.clientX, e.clientY);
-  cv.addEventListener('pointerdown', e => { e.preventDefault(); onDown(getP(e)); }, { passive: false });
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    // CAPTURE THE POINTER. Without it the canvas only sees the release if the finger is still over it, and a finger
+    // lifted off the viewport edge leaves `dragging` true and the aim stuck for the rest of the run — the latch the
+    // input check now guards. Measured before this line: a release dispatched anywhere but the canvas left
+    // aiming=true and dragging=true.
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    onDown(getP(e));
+  }, { passive: false });
   cv.addEventListener('pointermove', e => { e.preventDefault(); onMove(getP(e)); }, { passive: false });
   cv.addEventListener('pointerup', e => { e.preventDefault(); onUp(getP(e)); }, { passive: false });
   cv.addEventListener('pointercancel', e => { dragging = false; G.aiming = null; });
+  // BELT AND BRACES: whatever the canvas misses, the window still hears. A release that never reached the canvas
+  // is exactly the latch this guards, and after the canvas handler has run the guard below is already false, so
+  // this cannot double-fire a throw.
+  for (const evName of ['pointerup', 'pointercancel']) {
+    window.addEventListener(evName, e => {
+      if (dragging || G.aiming) onUp(getP(e));
+    }, { passive: true });
+  }
   // THE DOOR NOBODY TAPS. A phone call, a notification, the home button: the tab goes hidden and the
   // world used to keep running behind it. Same state as the button, and coming back does not resume —
   // the player finds the card, not a lost wave.
