@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r50 · 09:10";
+const BUILD = "r51 · 09:29";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1084,7 +1084,11 @@ function resetRun(kind, wave) {
   G.modeKind = kind || 'camp';
   G.wave = wave || 1;
   G.up = Store.data.up || { power: 0, ammo: 0, hp: 0, crit: 0 };
-  G.maxHp = 120 + (G.up.hp || 0) * 22;
+  // THE CARRIED LEVELS ARE WORTH WHAT THE CARD SAYS. This line still had its own 22 per level
+  // after r45 moved the purchase to UP_GAIN.hp (20): buy a level and the card gave you +20, come
+  // back and resetRun gave you +22. A returning player's balcony was longer than the shop promised,
+  // which is the harmless direction to be wrong in and still the wrong direction to be wrong in.
+  G.maxHp = BASE_HP + (G.up.hp || 0) * UP_GAIN.hp;
   G.hp = G.maxHp;
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
   G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.hurtT = 0; G.flyers = [];
@@ -1149,6 +1153,7 @@ function waveSubtitle(n) {
 // the same constants, so a card can never promise something the purchase does not do. The card used
 // to hand-write «+20 صحة» while the code added 22, and «+7%» while the visible gain was 3.6% of it.
 const UP_GAIN = { power: .07, ammo: .18, hp: 20, crit: .06 };
+const BASE_HP = 120;   // the balcony you start with, before any «صحة البلكونة» level
 function playerSpeedMul() { return 1 + (G.up.power || 0) * UP_GAIN.power; }
 
 // THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
@@ -1458,16 +1463,16 @@ function updateFx(dt) {
 // ---------------- upgrades ----------------
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'قوة الرمية', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+  { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
     now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%' },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
   // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
-  { key: 'ammo', name: 'مخزون أكبر', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+  { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
     now: () => '+' + Math.round((ITEM_ORDER.reduce((a, k) => a + Math.round(ITEMS[k].ammo * (1 + (G.up.ammo || 0) * UP_GAIN.ammo)), 0) /
       ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
-  { key: 'hp', name: 'صحة البلكونة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
+  { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
     now: () => '+' + ((G.up.hp || 0) * UP_GAIN.hp) + ' صحة' },
-  { key: 'crit', name: 'عين صايبة', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
+  { key: 'crit', name: 'عين صايبة', short: 'عين', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
     now: () => '+' + Math.round(critChance() * 100) + '%' }
 ];
 function buyUpgrade(key) {
@@ -2176,10 +2181,25 @@ function drawMenu(ctx) {
     ctx.strokeStyle = main ? '#d6ffdf' : 'rgba(255,210,120,.6)'; ctx.lineWidth = 2.4; ctx.stroke();
     if (main) { ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(ctx, W / 2 - 100, y - 22, 200, 12, 6); ctx.fill(); }
     text(ctx, label, W / 2, y - (sub ? 6 : 0), 20, main ? '#12351d' : '#ffe9c0');
-    if (sub) text(ctx, sub, W / 2, y + 14, 9.5, main ? '#1d5c2a' : '#c9a97a');
+    if (sub) text(ctx, sub, W / 2, y + 14, 9.5, main ? '#123a1c' : '#c9a97a');   // 6.05:1 on the green, was 3.81
     G.buttons.push({ id, x: W / 2 - 108, y: y - 26, w: 216, h: 52 });
   };
-  btn('العب', 'موجات ورا موجات + ترقيات', 452, true, 'play');
+  // «DID MY PROGRESS SAVE?» is the first question a returning player has, and the only place the
+  // game answered it was a line inside the shop. The main button says it now, from the same saved
+  // levels the game loads, so the answer cannot drift from what actually carried over.
+  const saved = (typeof Store !== 'undefined' && Store.data && Store.data.up) || {};
+  const carried = UPGRADES.filter(u => (saved[u.key] || 0) > 0);
+  let playSub = 'موجات ورا موجات + ترقيات';
+  if (carried.length) {
+    // measured, not assumed: the button is 216 wide and three levels with two-digit numbers would
+    // run off its edge, so the line drops levels until it fits inside 196
+    ctx.font = FONT(9.5, '700');
+    for (let k = Math.min(3, carried.length); k >= 1; k--) {
+      const t = 'معاك من الأول: ' + carried.slice(0, k).map(u => u.short + ' ' + saved[u.key]).join(' · ');
+      if (ctx.measureText(t).width <= 196 || k === 1) { playSub = t; break; }
+    }
+  }
+  btn('العب', playSub, 452, true, 'play');
   btn('تحدي: ادّي الجيران درس', 'موجات بلا نهاية', 522, false, 'challenge');
 
   // RECORD BADGE + sound toggle.
