@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r47 · 08:26";
+const BUILD = "r48 · 08:30";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1305,6 +1305,7 @@ function hurtPlayer(p) {
 
 // ---------------- update ----------------
 function update(dt) {
+  applyInput();          // read the input channel before the step, like any other input
   G.t += dt;
   if (G.arrowT > 0) G.arrowT = Math.max(0, G.arrowT - dt);
   if (G.mode !== 'play') { updateFx(dt); return; }
@@ -2318,7 +2319,7 @@ function onDown(p) {
   if (p.y >= y - 6) {
     for (let i = 0; i < 4; i++) {
       const x = startX + i * (bw + gap);
-      if (p.x >= x - 2 && p.x <= x + bw + 2) { G.sel = ITEM_ORDER[i]; G.tagT = 2.6; AudioKit.sfx('ui'); return; }
+      if (p.x >= x - 2 && p.x <= x + bw + 2) { selectItem(i); return; }
     }
   }
   // start aiming
@@ -2326,16 +2327,26 @@ function onDown(p) {
   updateAim(p);
 }
 
-function updateAim(p) {
-  const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
-  let angle = Math.atan2(dy, dx);
-  // keep throws in the upward half so aiming feels right
-  if (angle > -0.06) angle = -0.06;
-  if (angle < -Math.PI + 0.06) angle = -Math.PI + 0.06;
-  const d = Math.hypot(dx, dy);
-  const power = clamp(d / 150, .18, 1);
+function selectItem(i) {
+  const k = ITEM_ORDER[i];
+  if (!k) return false;
+  G.sel = k; G.tagT = 2.6; AudioKit.sfx('ui');
+  return true;
+}
+// keep throws in the upward half so aiming feels right
+function clampAngle(angle) {
+  if (angle > -0.06) return -0.06;
+  if (angle < -Math.PI + 0.06) return -Math.PI + 0.06;
+  return angle;
+}
+// the one place an aim is built, whether it came from a finger or from S.input
+function aimFrom(angle, power) {
   const snap = aimAssist(angle, power);
   G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
+}
+function updateAim(p) {
+  const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
+  aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(Math.hypot(dx, dy) / 150, .18, 1));
 }
 
 // aim assist: if the drag points near a neighbour, solve the shot exactly and
@@ -2377,6 +2388,10 @@ function onMove(p) { if (dragging) updateAim(p); }
 function onUp(p) {
   if (!dragging) return;
   dragging = false;
+  releaseThrow();
+}
+// the one place a throw happens, whether the finger lifted or S.input said release
+function releaseThrow() {
   if (!G.aiming) return;
   const it = ITEMS[G.sel];
   const speed = throwSpeed(it, G.aiming.power);
@@ -2394,6 +2409,28 @@ function onUp(p) {
   if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
   if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
   G.aiming = null;
+}
+
+// ---------------- readable input channel ----------------
+// S.input is the same numbers a finger produces, written down where a harness can read and set
+// them. The game reads it every frame, before the step, so it is an INPUT and not a remote control:
+//   angle    radians, the direction of the drag from the hand (clamped exactly as a finger is)
+//   power    0..1, the drag distance (clamped exactly as a finger is)
+//   release  true for one frame = the finger lifted. Consumed, so it can never throw twice.
+//   select   item index 0..3, or null. The same thing a tap on the card does.
+// Nothing here jumps a stage: aiming without a release throws nothing, a release throws once, and
+// outside 'play' the channel is ignored. What it does NOT cover, on purpose: the menu buttons, the
+// shop, «كمّل للموجة», retry. Those are decisions, not input, and a harness makes them the way a
+// player does. It also does not bypass the aim assist or the clamps, so it cannot aim somewhere a
+// finger could not.
+const S = window.S || (window.S = {});
+S.input = { active: false, angle: null, power: 0, release: false, select: null };
+function applyInput() {
+  const I = S.input;
+  if (!I || !I.active || G.mode !== 'play') return;
+  if (I.select !== null && I.select !== undefined) { selectItem(I.select | 0); I.select = null; }
+  if (typeof I.angle === 'number' && isFinite(I.angle)) aimFrom(clampAngle(I.angle), clamp(I.power, .18, 1));
+  if (I.release) { I.release = false; releaseThrow(); }
 }
 
 function bindInput() {
