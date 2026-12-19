@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r81 · 14:26";
+const BUILD = "r83 · 14:44";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1852,6 +1852,7 @@ function render() {
   drawScreens(ctx);
   if (G.mode === 'play' && G.paused) drawPause(ctx);
   if (View.oy < 24 * View.dpr) drawBuildStamp(ctx, false);
+  if (typeof PERF !== 'undefined' && PERF) drawPerf(ctx);
 }
 
 // The stamp is drawn last, over every screen, in the bottom-right corner: a screenshot that does
@@ -2308,6 +2309,35 @@ function bannerRect() {
   const k = b.t / b.life;
   const sc = 1 + (1 - Math.min(1, k * 4)) * (BANNER_POP - 1);
   return { x: W / 2 - 104 * sc - 3, y: BANNER_Y - BANNER_H / 2 * sc - 3, w: 208 * sc + 6, h: BANNER_H * sc + 6 };
+}
+
+// The overlay is for a phone screenshot: four strips, one line each, 15px x dpr, nothing smaller. One
+// strip per line and a fixed anchor under the HUD, so no card-height arithmetic can push a line off the
+// canvas or under the tray — the first version sized one card from the line count and only its first line
+// survived on screen.
+function drawPerf(ctx) {
+  const s = perfStats();
+  const lines = [
+    'p50 ' + s.p50.toFixed(1) + ' ms   p95 ' + s.p95.toFixed(1) + ' ms',
+    'draws/frame ' + PERF_BUF.frameCalls + '   frames ' + s.n,
+    'screen ' + Math.round(window.innerWidth) + 'x' + Math.round(window.innerHeight) + '  dpr ' + View.dpr,
+    (PERF_BUF.gl || 'no webgl').slice(0, 44)
+  ];
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const dpr = View.dpr || 1, size = 15 * dpr, lh = Math.round(size * 1.45);
+  ctx.font = FONT(size, '700'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let w = 0;
+  for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+  const bw = Math.min(View.cv.width - 16 * dpr, w + 18 * dpr);
+  let y = Math.round(58 * View.scale + View.oy) + 4 * dpr;
+  for (const l of lines) {
+    ctx.fillStyle = 'rgba(6,4,10,.92)'; rr(ctx, 8 * dpr, y, bw, lh, 6 * dpr); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,214,150,.35)'; ctx.lineWidth = dpr; ctx.stroke();
+    ctx.fillStyle = '#ffe9c0'; ctx.fillText(l, 16 * dpr, y + lh / 2);
+    y += lh + 4 * dpr;
+  }
+  ctx.restore();
 }
 
 function drawBanner(ctx) {
@@ -2830,6 +2860,45 @@ function releaseThrow() {
   G.aiming = null;
 }
 
+// ---------------- perf overlay (?perf=1) ----------------
+// WE CANNOT MEASURE A PHONE FROM HERE. Every frame number in this project came from a headless Chrome on a
+// server; the device that matters is the one in the player's hand. ?perf=1 draws what is needed to read a
+// phone's real behaviour off one screenshot: p50 and p95 frame time over the last 300 frames, the draw
+// calls in the last frame, the screen and pixel ratio, and which renderer the browser gave us. Big text,
+// high contrast, because the screenshot is taken with another phone.
+const PERF = /(?:^|[?&])perf=1(&|$)/.test(location.search);
+const PERF_BUF = { dt: [], cap: 300, calls: 0, frameCalls: 0, gl: null };
+function perfInit() {
+  if (!PERF) return;
+  try {
+    const P = CanvasRenderingContext2D.prototype;
+    for (const k of ['stroke', 'fill', 'fillRect', 'fillText', 'drawImage']) {
+      const o = P[k];
+      P[k] = function (...a) { PERF_BUF.calls++; return o.apply(this, a); };
+    }
+  } catch (e) { }
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      PERF_BUF.gl = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'webgl (renderer hidden)';
+    } else PERF_BUF.gl = 'no webgl';
+  } catch (e) { PERF_BUF.gl = 'unknown'; }
+}
+function perfSample(dt, frameCalls) {
+  if (!PERF) return;
+  PERF_BUF.dt.push(dt * 1000);
+  if (PERF_BUF.dt.length > PERF_BUF.cap) PERF_BUF.dt.shift();
+  PERF_BUF.frameCalls = frameCalls;
+}
+function perfStats() {
+  const a = PERF_BUF.dt.slice().sort((x, y) => x - y);
+  if (!a.length) return { p50: 0, p95: 0, n: 0 };
+  const at = q => a[Math.min(a.length - 1, Math.floor(q * a.length))];
+  return { p50: at(.5), p95: at(.95), n: a.length };
+}
+
 // ---------------- readable input channel ----------------
 // S.input is the same numbers a finger produces, written down where a harness can read and set
 // them. The game reads it every frame, before the step, so it is an INPUT and not a remote control:
@@ -2903,11 +2972,14 @@ function frame(ts) {
     if (ts - lastMenuDraw < MENU_DRAW_MS) { requestAnimationFrame(frame); return; }
     lastMenuDraw = ts;
   }
+  const callsBefore = PERF_BUF.calls;
   render();
+  perfSample(dt, PERF_BUF.calls - callsBefore);
   requestAnimationFrame(frame);
 }
 
 function boot() {
+  perfInit();
   Store.load();
   G.up = Store.data.up;
   initCanvas();
