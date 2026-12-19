@@ -14,16 +14,37 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r45 · 08:07";
+const BUILD = "r46 · 08:10";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
-const rand = (a = 1, b = 0) => b + Math.random() * (a - b);
+// ONE TAP FOR GAMEPLAY RANDOMNESS.
+// With ?seed=N in the URL the tap is a seeded xorshift, so the whole run — enemies, spreads, crit
+// rolls, the bot's own error — is reproducible from the link alone. Without the parameter the tap
+// is Math.random and every player gets their own game. Nothing on the render or audio path may
+// call R(): those use vrnd(), because a frame drawn is not a number taken, and a browser that
+// draws 60 frames a second would otherwise walk the gameplay stream away from the harness.
+let _gs = 0, _seeded = false;
+function seedGame(s) { _gs = ((s >>> 0) || 1); _seeded = true; return _gs; }
+function seeded() { return _seeded; }
+(function () {
+  try {
+    const q = new URLSearchParams((typeof location !== 'undefined' && location.search) || '');
+    const raw = q.get('seed');
+    if (raw !== null && raw !== '') seedGame(parseInt(raw, 10) || 1);
+  } catch (e) { /* no URL: normal play */ }
+})();
+const R = () => {
+  if (!_seeded) return Math.random();
+  _gs ^= _gs << 13; _gs ^= _gs >>> 17; _gs ^= _gs << 5; _gs >>>= 0;
+  return _gs / 4294967296;
+};
+const rand = (a = 1, b = 0) => b + R() * (a - b);
 const randi = (a, b) => Math.floor(rand(b + 1, a));
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const pick = arr => arr[Math.floor(R() * arr.length)];
 // A SECOND, SEPARATE STREAM FOR ANYTHING THAT IS NOT GAMEPLAY: the camera shake, the audio noise
 // beds, the music note choice. They must never draw from Math.random, because anything on the
 // render or audio path that consumes the gameplay stream makes a browser run and a headless run
@@ -1217,7 +1238,7 @@ function popText(x, y, str, color = '#fff', size = 16, bg = false) {
 
 // ---------------- damage ----------------
 function hitEnemy(e, p) {
-  const crit = Math.random() < critChance();
+  const crit = R() < critChance();
   let dmg = p.dmg * (crit ? 2 : 1);
   e.hp -= dmg; e.flash = .18; e.hitT = .18;
   // أم فاطمة's tell is a gesture, not an expression: a shape takes longer to notice than a face,
@@ -2449,8 +2470,8 @@ const BOT = {
       if (sol.err < 10) break;
     }
     if (!pick) return;
-    let a = pick.a + (Math.random() * 2 - 1) * this.errorAngle;
-    const v = pick.speed * (1 + (Math.random() * 2 - 1) * this.errorSpeed);
+    let a = pick.a + (R() * 2 - 1) * this.errorAngle;
+    const v = pick.speed * (1 + (R() * 2 - 1) * this.errorSpeed);
     G.sel = item;
     playerThrow(Math.cos(a) * v, Math.sin(a) * v);
   }
@@ -2521,7 +2542,12 @@ window.__BW = {
   aimAt(x, y) { const dx = x - Art.ORIGIN.x, dy = y - Art.ORIGIN.y; G.aiming = { angle: Math.atan2(dy, dx), power: clamp(Math.hypot(dx, dy) / 150, .18, 1) }; },
   state() { return { mode: G.mode, wave: G.wave, hp: G.hp, enemies: G.enemies.map(e => ({ name: e.short, hp: Math.round(e.hp), alive: e.alive })), shots: G.shots.length, throws: G.throws, hits: G.hits }; },
   menu() { G.mode = 'menu'; G.buttons = []; },
-  setMode(m) { G.mode = m; }
+  setMode(m) { G.mode = m; },
+  // the same tap the URL uses: seedGame(7) makes everything after it reproducible, and the page
+  // reports whether a seed is driving so a measurement can say which world it measured.
+  seed: seedGame,
+  seeded,
+  rand: R
 };
 
 </script>
