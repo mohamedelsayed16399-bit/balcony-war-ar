@@ -1113,6 +1113,17 @@ function render() {
   drawLaundry(ctx);
   Art.leftDecor(ctx);
 
+  // aim lock ring on the enemy the throw will hit
+  if (G.aiming && G.aiming.snap) {
+    const e = G.enemies.find(en => en.id === G.aiming.snap && en.alive);
+    if (e) {
+      const cx = e.x, cy = e.y - 52 * e.s, rr3 = 24 * e.s + 6 + Math.sin(G.t * 10) * 2;
+      ctx.strokeStyle = 'rgba(120,240,150,.95)'; ctx.lineWidth = 2.6;
+      circle(ctx, cx, cy, rr3); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,240,150,.55)'; ctx.lineWidth = 1.6;
+      circle(ctx, cx, cy, rr3 + 6); ctx.stroke();
+    }
+  }
   // enemies back-to-front
   const order = G.enemies.slice().sort((a, b) => a.y - b.y);
   for (const e of order) drawEnemy(ctx, e);
@@ -1134,7 +1145,7 @@ function render() {
   drawCracks(ctx);
   Art.yourRail(ctx);
   if (G.aiming && G.mode === 'play') drawAimArc(ctx);
-  if (G.tut && G.mode === 'play' && G.throws === 0 && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
+  if (G.tut && G.mode === 'play' && G.throws === 0 && !G.aiming && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
 
   // coins flying to the counter
   for (const f of (G.flyers || [])) {
@@ -1295,7 +1306,7 @@ function drawAimArc(ctx) {
   // landing marker
   const last = pts[pts.length - 1];
   if (last) {
-    ctx.strokeStyle = 'rgba(255,243,196,.9)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = G.aiming.snap ? 'rgba(120,240,150,.95)' : 'rgba(255,243,196,.9)'; ctx.lineWidth = G.aiming.snap ? 2.6 : 2;
     circle(ctx, last.x, Math.min(last.y, 560), 9); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(last.x - 13, Math.min(last.y, 560)); ctx.lineTo(last.x + 13, Math.min(last.y, 560)); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(last.x, Math.min(last.y, 560) - 13); ctx.lineTo(last.x, Math.min(last.y, 560) + 13); ctx.stroke();
@@ -1579,7 +1590,34 @@ function updateAim(p) {
   if (angle < -Math.PI + 0.06) angle = -Math.PI + 0.06;
   const d = Math.hypot(dx, dy);
   const power = clamp(d / 150, .18, 1);
-  G.aiming = { angle, power };
+  const snap = aimAssist(angle, power);
+  G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
+}
+
+// cheap trajectory check: pull a near miss onto the enemy the player is clearly aiming at
+function aimAssist(angle, power) {
+  const it = ITEMS[G.sel];
+  const speed = it.speed * playerSpeedMul() * (.38 + .62 * power);
+  const g = GRAV * it.grav;
+  let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+  let best = null;
+  for (let i = 0; i < 130; i++) {
+    vy += g * .014; x += vx * .014; y += vy * .014;
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      const cx = e.x, cy = e.y - 52 * e.s;
+      const d = Math.hypot(x - cx, y - cy);
+      if (!best || d < best.dist) best = { dist: d, ex: cx, ey: cy, id: e.id, px: x, py: y };
+    }
+    if (y > 580 || x < 4 || x > W - 4) break;
+  }
+  if (!best || best.dist > 44) return { angle, id: null, dist: 999 };
+  // nudge toward the target: vertical miss over horizontal distance
+  const horiz = Math.max(40, Math.hypot(best.ex - Art.ORIGIN.x, best.ey - Art.ORIGIN.y));
+  const miss = best.py - best.ey;
+  let corr = clamp(-Math.atan2(miss, horiz) * .85, -.14, .14);
+  if (best.dist < 14) corr = 0;
+  return { angle: angle + corr, id: best.id, dist: best.dist };
 }
 
 function onMove(p) { if (dragging) updateAim(p); }
