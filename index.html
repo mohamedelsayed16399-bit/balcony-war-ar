@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r59 · 11:11";
+const BUILD = "r60 · 11:30";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1091,7 +1091,7 @@ function resetRun(kind, wave) {
   // after r45 moved the purchase to UP_GAIN.hp (20): buy a level and the card gave you +20, come
   // back and resetRun gave you +22. A returning player's balcony was longer than the shop promised,
   // which is the harmless direction to be wrong in and still the wrong direction to be wrong in.
-  G.maxHp = BASE_HP + (G.up.hp || 0) * UP_GAIN.hp;
+  G.maxHp = maxHpAt(G.up.hp || 0);
   G.hp = G.maxHp;
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
   G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.hurtT = 0; G.flyers = [];
@@ -1135,7 +1135,7 @@ function startWave(n) {
     };
     G.enemies.push(e);
   });
-  const ammoBonus = 1 + (G.up.ammo || 0) * UP_GAIN.ammo;
+  const ammoBonus = ammoBonusAt(G.up.ammo || 0);
   G.maxAmmo = {};
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
   G.throws = 0; G.hits = 0; G.regen = 0;
@@ -1168,7 +1168,14 @@ function waveSubtitle(n) {
 // to hand-write «+20 صحة» while the code added 22, and «+7%» while the visible gain was 3.6% of it.
 const UP_GAIN = { power: .07, ammo: .18, hp: 20, crit: .06 };
 const BASE_HP = 120;   // the balcony you start with, before any «صحة البلكونة» level
-function playerSpeedMul() { return 1 + (G.up.power || 0) * UP_GAIN.power; }
+// ONE EFFECT, READ AT ANY LEVEL. The shop prints what you have and what you would have after
+// paying, so the effect has to be askable at a level that is not the current one. Writing the
+// "next" number as a second formula beside `now` is the r44 bug with a different date on it.
+function playerSpeedMul(lvl) { return 1 + (lvl === undefined ? (G.up.power || 0) : lvl) * UP_GAIN.power; }
+function hpBonusAt(lvl) { return lvl * UP_GAIN.hp; }
+function maxHpAt(lvl) { return BASE_HP + hpBonusAt(lvl); }
+function ammoBonusAt(lvl) { return 1 + lvl * UP_GAIN.ammo; }
+function totalAmmoAt(lvl) { return ITEM_ORDER.reduce((a, k) => a + Math.round(ITEMS[k].ammo * ammoBonusAt(lvl)), 0); }
 
 // THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
 // Speed used to be base * mul * (.38 + .62 * drag), so buying «قوة الرمية» raised the FLOOR as well
@@ -1199,7 +1206,7 @@ function throwSpeed(it, power) {
   const m = 1 + (playerSpeedMul() - 1) / (1 - DRAG_FLOOR);
   return it.speed * (DRAG_FLOOR + (1 - DRAG_FLOOR) * q * m);
 }
-function critChance() { return (G.up.crit || 0) * UP_GAIN.crit; }
+function critChance(lvl) { return (lvl === undefined ? (G.up.crit || 0) : lvl) * UP_GAIN.crit; }
 
 // ballistic helper: find launch velocity that lands at target (canvas coords, y down)
 function solveShot(x0, y0, x1, y1, speed) {
@@ -1478,16 +1485,19 @@ function updateFx(dt) {
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
   { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
-    now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%' },
+    now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%',
+    next: () => '+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%' },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
   // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
   { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
-    now: () => '+' + Math.round((ITEM_ORDER.reduce((a, k) => a + Math.round(ITEMS[k].ammo * (1 + (G.up.ammo || 0) * UP_GAIN.ammo)), 0) /
-      ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
+    now: () => '+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%',
+    next: () => '+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
   { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
-    now: () => '+' + ((G.up.hp || 0) * UP_GAIN.hp) + ' صحة' },
+    now: () => '+' + hpBonusAt(G.up.hp || 0) + ' صحة',
+    next: () => '+' + hpBonusAt((G.up.hp || 0) + 1) + ' صحة' },
   { key: 'crit', name: 'عين صايبة', short: 'عين', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
-    now: () => '+' + Math.round(critChance() * 100) + '%' }
+    now: () => '+' + Math.round(critChance() * 100) + '%',
+    next: () => '+' + Math.round(critChance((G.up.crit || 0) + 1) * 100) + '%' }
 ];
 function buyUpgrade(key) {
   const u = UPGRADES.find(u => u.key === key);
@@ -2336,7 +2346,10 @@ function drawUpgrade(ctx) {
     text(ctx, u.desc, x + w - 12, y + 34, 10, '#c9a97a', 'right');
     // what the player ALREADY OWNS, from the same function that applies it: a shop that only says
     // what a level costs never shows a buyer that their coins changed anything.
-    text(ctx, u.now(), x + w - 12, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.32)', 'right');
+    // WHAT YOU HAVE, THEN WHAT YOU WOULD HAVE. A card that only printed the current value left the
+    // buyer to do the arithmetic in the two seconds before they spend 40 coins.
+    const nowStr = u.now(), nextStr = maxed ? null : u.next();
+    text(ctx, nextStr ? nowStr + ' · بعدها ' + nextStr : nowStr, x + w - 12, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.32)', 'right');
     text(ctx, maxed ? 'خلص' : price + ' عملة', x + 16, y + 50, 11, maxed ? '#8fe0a0' : can ? '#ffd45e' : '#a08070', 'left');
     // level pips
     for (let p = 0; p < u.max; p++) {
