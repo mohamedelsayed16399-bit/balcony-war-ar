@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r78 · 13:57";
+const BUILD = "r79 · 14:04";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1198,6 +1198,13 @@ function waveSubtitle(n) {
   // NAME IT AND PRICE IT. «على الخط: أم فاطمة» told a player who had just arrived and nothing about
   // what meeting her costs. The second half comes from the same ENEMIES row the fight uses (dmg),
   // so the number on the banner cannot drift from the number the throw takes off you.
+  // THE END OF THE STORY IS A MOMENT, NOT A SILENCE. The five designed waves are the story; wave 6 is the
+  // first one that only exists because the game keeps going — and the banner said nothing at all, so the
+  // player could not tell whether they had finished the game or were still inside it. Measured: a strong
+  // run clears eight waves and dies on the ninth, about a minute of play, so this line lands at the right
+  // moment and tells the player the only thing that matters there — the run continues, the record is the
+  // thing to beat.
+  if (n === 6 && G.modeKind === 'camp') return 'خلصت الحكاية — من هنا بلا نهاية';
   if (fresh.length === 1) return waveSubtitleFor(fresh[0]);
   if (fresh.length) return 'على الخط: ' + fresh.map(t => ENEMIES[t].short).join(' و');
   return G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '';
