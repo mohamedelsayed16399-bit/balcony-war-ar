@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r103 · 19:04 · 2ea329cc";
+const BUILD = "r104 · 19:09 · 5dd3d1ea";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -863,18 +863,31 @@ Art.alleyBack = (ctx) => {
     ctx.fillStyle = 'rgba(20,12,30,.45)'; ctx.fillRect(x - 1, y + 15, 14, 2);
   });
   ctx.fillStyle = 'rgba(99,201,240,.30)'; rr(ctx, 176, 150, 14, 18, 2); ctx.fill();
-  // distant skyline blocks
-  ctx.fillStyle = '#3b2a1d';
-  for (let i = 0; i < 5; i++) { const h = 40 + (i % 3) * 26; ctx.fillRect(148 + i * 13, 470 - h, 12, h); }
-  // minaret
-  ctx.fillStyle = '#35251a';
-  ctx.fillRect(176, 318, 13, 152);
-  ctx.fillRect(172, 330, 21, 5);   // balcony ring
-  ctx.fillRect(172, 372, 21, 4);
-  ctx.beginPath(); ctx.moveTo(176, 318); ctx.quadraticCurveTo(182, 296, 189, 318); ctx.closePath(); ctx.fill();
-  ctx.fillRect(180, 288, 4, 12);
-  ctx.fillStyle = 'rgba(255,215,94,.9)'; circle(ctx, 182, 322, 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,215,94,.35)'; circle(ctx, 182, 322, 5); ctx.fill();
+  // distant skyline blocks — kept SHORT and slightly lighter than the minaret, because they used to run up to
+  // the minaret's shoulder and the two merged into one black shape with a bright dot on it. At 360 px that read
+  // as a rocket standing in the alley.
+  ctx.fillStyle = '#43301f';
+  for (let i = 0; i < 5; i++) { const h = 26 + (i % 3) * 16; ctx.fillRect(148 + i * 13, 470 - h, 12, h); }
+  // minaret: square shaft, two balcony rings with a railing, a narrower upper shaft, a ROUNDED dome and a finial.
+  // The dome used to be a point (quadraticCurveTo to a tip) and the lamp sat in the middle of the shaft, which is
+  // the two things that made it read as a nose cone with a porthole.
+  ctx.fillStyle = '#2d1f15';
+  ctx.fillRect(176, 330, 13, 140);            // main shaft
+  ctx.fillStyle = 'rgba(255,196,140,.28)'; ctx.fillRect(187.2, 330, 1.6, 140);   // sunset rim on the right edge
+  ctx.fillStyle = '#2d1f15';
+  ctx.fillRect(172, 328, 21, 4);              // lower balcony slab
+  ctx.fillRect(172, 366, 21, 3.5);            // upper balcony slab
+  ctx.fillStyle = 'rgba(255,196,140,.20)'; ctx.fillRect(172, 328, 21, 1.2); ctx.fillRect(172, 366, 21, 1.2);
+  ctx.fillStyle = '#2d1f15';
+  ctx.fillRect(178.5, 300, 8, 30);            // upper shaft, narrower
+  ctx.fillStyle = 'rgba(255,196,140,.24)'; ctx.fillRect(185.6, 300, 1.2, 30);
+  ctx.fillStyle = '#2d1f15';
+  ctx.beginPath(); ctx.arc(182.5, 300, 5, Math.PI, 0); ctx.closePath(); ctx.fill();   // dome, rounded
+  ctx.fillRect(181.6, 291, 1.8, 5);                                                  // finial stem
+  ctx.beginPath(); ctx.arc(182.5, 290.2, 2.2, .5, 5.2); ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#2d1f15'; ctx.stroke();                                         // crescent
+  // one small warm lamp at the lower balcony, 1.2 px: a big glow here is what turned the shaft into a porthole
+  ctx.fillStyle = 'rgba(255,215,94,.55)'; circle(ctx, 182.5, 333, 1.2); ctx.fill();
   // warm window light in the alley
   ctx.fillStyle = 'rgba(255,215,94,.10)'; ctx.fillRect(146, 380, 62, 90);
   // alley floor
