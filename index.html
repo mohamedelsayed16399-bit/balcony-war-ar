@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r107 · 20:24 · 3ee0b50d";
+const BUILD = "r108 · 20:28 · e0968bf3";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1070,16 +1070,16 @@ Art.balconyFront = (ctx, b) => {
   if (b.v === 1) {
     // a solid parapet: the outline changes, not just the colour — a low wall with a coping stone and a
     // shadow under the coping, which is what most Cairo balconies actually have
-    // 20 px, not 30: at 30 the wall covered the enemy from the waist down and a target you cannot see is a
-    // worse problem than a silhouette that repeats. The outline still reads as a wall, the character still reads
-    // as a character.
-    ctx.fillStyle = '#b98a63'; ctx.fillRect(b.x0, b.y - 20, b.x1 - b.x0, 20);
-    ctx.fillStyle = 'rgba(255,240,210,.16)'; ctx.fillRect(b.x0, b.y - 20, b.x1 - b.x0, 4);
-    ctx.fillStyle = '#8d6040'; ctx.fillRect(b.x0, b.y - 23, b.x1 - b.x0, 5);
-    ctx.fillStyle = 'rgba(60,30,20,.28)'; ctx.fillRect(b.x0, b.y - 6, b.x1 - b.x0, 6);
+    // HIP HEIGHT, not chest height. A person on a balcony leans on the wall with their torso and head above it and
+    // their legs behind it; a wall that reaches his top is a fence he is hiding behind, and there is no floor in
+    // frame for his shadow to fall on. 14 px leaves the slab in front of him visible.
+    ctx.fillStyle = '#b98a63'; ctx.fillRect(b.x0, b.y - 14, b.x1 - b.x0, 14);
+    ctx.fillStyle = 'rgba(255,240,210,.16)'; ctx.fillRect(b.x0, b.y - 14, b.x1 - b.x0, 3.5);
+    ctx.fillStyle = '#8d6040'; ctx.fillRect(b.x0, b.y - 17, b.x1 - b.x0, 4.5);
+    ctx.fillStyle = 'rgba(60,30,20,.28)'; ctx.fillRect(b.x0, b.y - 5, b.x1 - b.x0, 5);
     ctx.strokeStyle = 'rgba(90,60,40,.55)'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(b.x0 + 18, b.y - 17); ctx.lineTo(b.x0 + 18, b.y - 4);
-    ctx.moveTo(b.x1 - 24, b.y - 17); ctx.lineTo(b.x1 - 24, b.y - 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(b.x0 + 18, b.y - 12); ctx.lineTo(b.x0 + 18, b.y - 3);
+    ctx.moveTo(b.x1 - 24, b.y - 12); ctx.lineTo(b.x1 - 24, b.y - 3); ctx.stroke();
     return;
   }
   ctx.strokeStyle = '#6b4630'; ctx.lineWidth = 3.4;
@@ -1912,7 +1912,15 @@ function render() {
   for (const e of order) {
     const bb = Art.BALC.find(z => Math.abs(z.y - e.y) < 6);
     if (bb && bb.v === 1) {
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 360, bb.y - 20); ctx.clip();
+      // his shadow belongs ON THE SLAB in front of the wall, not on the wall's face: draw it unclipped first, then
+      // clip the figure at the wall top so only the part of him a real hip-high wall would hide disappears.
+      // small and tucked against the wall's base: the first version was a 26 px-wide ellipse at .42 and read as a
+      // puddle on the slab, not as a shadow
+      ctx.fillStyle = 'rgba(52,26,18,.16)';
+      ell(ctx, e.x - 2.6 * e.s, bb.y + 1.5, 15 * e.s * 1.28, 4 * e.s * 1.4); ctx.fill();
+      ctx.fillStyle = 'rgba(46,22,16,.30)';
+      ell(ctx, e.x - 2.6 * e.s, bb.y + .5, 15 * e.s * .82, 4 * e.s * .8); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 360, bb.y - 14); ctx.clip();
       drawEnemy(ctx, e); ctx.restore();
     } else drawEnemy(ctx, e);
   }
