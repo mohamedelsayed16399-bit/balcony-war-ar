@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r16 · 04:07";
+const BUILD = "r17 · 04:10";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -444,21 +444,23 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     ctx.fillStyle = COL.leaf;
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; ell(ctx, Math.cos(a) * 4, Math.sin(a) * 4 - 7, 4, 2, a); ctx.fill(); }
   } else if (type === 'slipper') {
-    // profile: wedge sole (thick heel, tapered toe) + one strap arching to the toe
+    // profile: big solid wedge sole (~40% of the icon height) + thin strap (~20%) arching to the toe
     ctx.save();
     ctx.fillStyle = '#b9713c';
     ctx.beginPath();
-    ctx.moveTo(-12.5, .2); ctx.lineTo(-12, 5.8); ctx.lineTo(11.6, 5.8); ctx.lineTo(12.6, 2.6);
-    ctx.quadraticCurveTo(5, .4, -3.5, -.6); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-13, .5); ctx.lineTo(-12.6, 9); ctx.lineTo(11.8, 9); ctx.lineTo(13, 5.4);
+    ctx.quadraticCurveTo(4, .8, -4, -.2); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.stroke();
+    // darker outsole along the bottom edge
     ctx.fillStyle = '#5b3320';
-    ctx.beginPath(); ctx.moveTo(-12, 4.6); ctx.lineTo(11.9, 4.6);
-    ctx.lineTo(11.6, 5.9); ctx.lineTo(-12, 5.9); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-12.5, 7.2); ctx.lineTo(12.1, 7.2); ctx.lineTo(11.8, 9.2);
+    ctx.lineTo(-12.6, 9.2); ctx.closePath(); ctx.fill();
+    // thin strap: front edge of the sole to its middle, both ends attached, gap underneath
     ctx.lineCap = 'round';
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(-1.8, 1.6); ctx.quadraticCurveTo(4.6, -8.6, 10.9, 2.6); ctx.stroke();
-    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.8;
-    ctx.beginPath(); ctx.moveTo(-1.8, 1.6); ctx.quadraticCurveTo(4.6, -8.6, 10.9, 2.6); ctx.stroke();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.moveTo(9.6, 1.4); ctx.quadraticCurveTo(4.2, -7.4, -1.2, .8); ctx.stroke();
+    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(9.6, 1.4); ctx.quadraticCurveTo(4.2, -7.4, -1.2, .8); ctx.stroke();
     ctx.restore();
   } else if (type === 'water') {
     ctx.fillStyle = COL.water;
@@ -533,9 +535,18 @@ Art.alleyBack = (ctx) => {
   const ag = ctx.createLinearGradient(146, 0, 208, 0);
   ag.addColorStop(0, '#3b2a52'); ag.addColorStop(.55, '#4d3766'); ag.addColorStop(1, '#33244a');
   ctx.fillStyle = ag; ctx.fillRect(146, 150, 62, 490);
-  // lit windows on the far wall
-  ctx.fillStyle = 'rgba(255,215,94,.55)';
-  [[158, 196], [186, 214], [164, 250], [190, 268], [156, 320], [184, 336], [168, 392], [192, 410]].forEach(([x, y]) => { rr(ctx, x, y, 9, 12, 1.5); ctx.fill(); });
+  // far wall: floor slabs first, so the windows sit on something instead of floating
+  for (let fy = 186; fy < 480; fy += 58) {
+    ctx.fillStyle = 'rgba(0,0,0,.20)'; ctx.fillRect(146, fy + 22, 62, 4);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(146, fy + 20, 62, 2);
+  }
+  // windows on the far wall, framed and sitting on the slabs
+  [[152, 196], [182, 196], [152, 254], [182, 254], [152, 312], [182, 312], [152, 370], [182, 370]].forEach(([x, y], i) => {
+    ctx.fillStyle = i % 3 === 1 ? 'rgba(99,201,240,.34)' : 'rgba(255,215,94,' + (i % 2 ? .52 : .34) + ')';
+    rr(ctx, x, y, 12, 15, 1.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,12,30,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(20,12,30,.45)'; ctx.fillRect(x - 1, y + 15, 14, 2);
+  });
   ctx.fillStyle = 'rgba(99,201,240,.30)'; rr(ctx, 176, 150, 14, 18, 2); ctx.fill();
   // distant skyline blocks
   ctx.fillStyle = '#3a2552';
