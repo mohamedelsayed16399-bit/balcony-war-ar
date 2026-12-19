@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r93 · 15:26";
+const BUILD = "r94 · 16:02";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2948,6 +2948,12 @@ function bindInput() {
   // world used to keep running behind it. Same state as the button, and coming back does not resume —
   // the player finds the card, not a lost wave.
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+  // THE OTHER DOOR. visibilitychange is the browser saying «the tab is gone»; blur is the window saying «you
+  // are not the one being touched any more» — an incoming-call banner, the notification shade, a system
+  // dialog, another window coming forward. Some of those never hide the page, so a game that only listens for
+  // visibilitychange keeps running under them. Measured: with blur alone the world kept stepping (G.t moved
+  // 10.77 -> 10.90 in 150 ms and health kept draining). Only pauses a run in progress, never a menu.
+  window.addEventListener('blur', () => { if (G.mode === 'play' && !G.paused) setPaused(true); });
   cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 }
 
