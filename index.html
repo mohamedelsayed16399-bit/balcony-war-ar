@@ -410,7 +410,7 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, 15.5, -82, 4); ctx.fill(); ctx.stroke();
   // throwing arm (back view, extended toward the aim)
-  const a = aiming ? aiming.angle : -2.25, pw = aiming ? aiming.power : 0;
+  const a = aiming ? aiming.angle : 3.05, pw = aiming ? aiming.power : 0;
   const sx = 12, sy = -52;
   const len = 30 + pw * 14;
   const hx = sx + Math.cos(a) * len, hy = sy + Math.sin(a) * len;
@@ -449,9 +449,17 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     ctx.fillStyle = '#c98b4b'; rr(ctx, -3, -14, 6, 28, 3); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#a86f38'; rr(ctx, -5, -18, 10, 6, 3); ctx.fill(); ctx.stroke();
   } else if (type === 'keys') {
-    ctx.strokeStyle = '#d9c26a'; ctx.lineWidth = 2.6;
-    circle(ctx, 0, 0, 4); ctx.stroke();
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo((i - 1) * 4, 11); ctx.stroke(); }
+    // bunch of keys: fat brass ring + two keys, solid fill with a thin ink outline so it reads at 360px
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(0, -4.5, 7.2, 0, TAU); ctx.arc(0, -4.5, 3.4, 0, TAU, true);
+    ctx.fillStyle = '#f2d489'; ctx.fill(); ctx.stroke();
+    for (const dx of [-5, 5]) {
+      ctx.fillStyle = '#f2d489';
+      rr(ctx, dx - 2.7, 1.2, 5.4, 12.4, 2); ctx.fill(); ctx.stroke();
+      const tx = dx < 0 ? dx - 2.7 - 3.6 : dx + 2.7 - 0.6;
+      rr(ctx, tx, 9.4, 4.2, 3.2, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; rr(ctx, dx - 1.6, 2.6, 1.5, 8.4, .7); ctx.fill();
+    }
   } else if (type === 'can') {
     ctx.fillStyle = '#8fc73e'; rr(ctx, -3, -7, 6, 14, 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#d7e8a8'; rr(ctx, -3, -1, 6, 3, 1); ctx.fill();
@@ -1300,11 +1308,11 @@ function drawShot(ctx, p) {
   for (let i = 0; i < p.trail.length; i++) {
     const tp = p.trail[i];
     ctx.globalAlpha = (i / p.trail.length) * .35;
-    ctx.fillStyle = p.from === 'you' ? '#ffd9a0' : 'rgba(255,90,70,.85)';
-    circle(ctx, tp.x, tp.y, p.r * (.35 + i / p.trail.length * .5)); ctx.fill();
+    ctx.fillStyle = p.from === 'you' ? '#ffd9a0' : 'rgba(255,120,90,.9)';
+    circle(ctx, tp.x, tp.y, p.r * (.4 + i / p.trail.length * .55)); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : .95, p.rot);
+  Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : 1.18, p.rot);
 }
 
 function drawAimArc(ctx, angle, power, alpha, snapId) {
@@ -1315,9 +1323,17 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
   let vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
   const g = GRAV * it.grav;
   const pts = [];
+  let stop = null;
   for (let i = 0; i < 90; i++) {
     vy += g * .012; x += vx * .012; y += vy * .012;
     if (i % 3 === 0) pts.push({ x, y });
+    // stop the preview where the throw would really land, so no dots fly past the target
+    let hit = (y > 520 && x < 250);
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) { hit = true; break; }
+    }
+    if (hit) { stop = { x, y }; break; }
     if (y > 566 || x < 6 || x > W - 6) break;
   }
   const snapped = !!snapId;
@@ -1331,7 +1347,16 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
   ctx.globalAlpha = alpha;
   // landing marker only when free-aiming (the lock ring marks the target otherwise)
   const last = pts[pts.length - 1];
-  if (last && !snapped) {
+  if (snapped && stop) {
+    // small impact tick where the throw meets the locked target
+    ctx.fillStyle = 'rgba(143,240,168,.95)';
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a2 = i / 4 * TAU + Math.PI / 4, r2 = i % 2 ? 3.4 : 8.2;
+      ctx[i ? 'lineTo' : 'moveTo'](stop.x + Math.cos(a2) * r2, stop.y + Math.sin(a2) * r2);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (last && !snapped) {
     ctx.strokeStyle = 'rgba(255,243,196,.9)'; ctx.lineWidth = 2;
     const ly = Math.min(last.y, 560);
     circle(ctx, last.x, ly, 9); ctx.stroke();
