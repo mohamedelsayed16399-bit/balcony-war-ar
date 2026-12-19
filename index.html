@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r41 · 06:49";
+const BUILD = "r42 · 07:03";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1646,9 +1646,12 @@ function drawBuildStamp(ctx, inBand) {
   const tw = ctx.measureText(label).width;
   const bw = tw + 14 * dpr, bh = 15 * dpr;
   const bx = View.cv.width - 10 * dpr - bw;
-  // in the band: hard against the bottom edge, on the asphalt; no band (a 16:9 phone): the corner
-  // of the play area, over the tray, which is the least-bad place left
-  const by = inBand ? View.cv.height - 8 * dpr - bh : View.cv.height - View.oy - 10 * dpr - bh;
+  // in the band: hard against the bottom edge, on the asphalt.
+  // no band (a 16:9 phone or a desktop window): the play area reaches the bottom edge, and the old
+  // fallback put the pill in the bottom-right corner ON TOP of the last item card — a debug stamp
+  // covering the egg's ammo count. It goes under the top bar instead, in sky that is empty at every
+  // size, so the stamp never sits on a control.
+  const by = inBand ? View.cv.height - 8 * dpr - bh : View.oy + 58 * View.scale;
   ctx.globalAlpha = .66; ctx.fillStyle = 'rgba(12,6,18,.9)';
   rr(ctx, bx, by, bw, bh, 7 * dpr); ctx.fill();
   ctx.globalAlpha = .9; ctx.strokeStyle = 'rgba(255,214,150,.30)'; ctx.lineWidth = dpr; ctx.stroke();
