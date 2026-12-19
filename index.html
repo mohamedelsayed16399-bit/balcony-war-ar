@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r42 · 07:03";
+const BUILD = "r43 · 07:25";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2082,8 +2082,30 @@ function drawMenu(ctx) {
   btn('العب', 'موجات ورا موجات + ترقيات', 452, true, 'play');
   btn('تحدي: ادّي الجيران درس', 'موجات بلا نهاية', 522, false, 'challenge');
 
-  // best wave badge + sound toggle
-  text(ctx, 'أعلى موجة وصلتها: ' + (Store.data.best || 0), W / 2 - 34, 582, 11, '#ffd45e');
+  // RECORD BADGE + sound toggle.
+  // The record is the only reason to come back to this screen, and it used to be a line of 11px
+  // text sitting between two buttons, reading like a debug readout. It gets a shape of its own:
+  // medal and label on the right (the start in Arabic), the number alone on the far left, big,
+  // where the eye lands last. Two states, and each one says what it is: nothing yet, or a target.
+  const best = Math.max(0, Store.data.best || 0);
+  const bx = 14, by = 562, bw = W - 14 - 70, bh = 44;
+  ctx.fillStyle = 'rgba(30,18,40,.94)'; rr(ctx, bx, by, bw, bh, 12); ctx.fill();
+  ctx.strokeStyle = best ? 'rgba(255,196,94,.85)' : 'rgba(255,210,120,.32)';
+  ctx.lineWidth = best ? 2 : 1.4; ctx.stroke();
+  // the medal is drawn from the same code as the rest of the game: a disc with a star punched out
+  const mx = bx + bw - 24, my = by + bh / 2;
+  ctx.fillStyle = best ? '#ffd45e' : 'rgba(255,212,94,.24)';
+  circle(ctx, mx, my, 10); ctx.fill();
+  ctx.fillStyle = best ? '#3a2410' : 'rgba(58,36,16,.55)';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a3 = -Math.PI / 2 + i * Math.PI / 5, r3 = i % 2 ? 2.6 : 5.6;
+    ctx[i ? 'lineTo' : 'moveTo'](mx + Math.cos(a3) * r3, my + Math.sin(a3) * r3);
+  }
+  ctx.closePath(); ctx.fill();
+  text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 11, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
+  text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 9.5, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
+  text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
   ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
   text(ctx, AudioKit.musicOn ? '🔊' : '🔇', W - 37, 579, 13, '#ffe9c0');
