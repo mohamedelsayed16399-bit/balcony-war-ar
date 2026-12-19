@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r81 · 14:22";
+const BUILD = "r81 · 14:26";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1593,7 +1593,7 @@ function updateFx(dt) {
 // ---------------- upgrades ----------------
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'معدل الرمي', short: 'معدل', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' رميات في الثانية', max: 6, cost: l => 40 + l * 35,
+  { key: 'power', name: 'رميات أسرع', short: 'رميات', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' رميات في الثانية', max: 6, cost: l => 40 + l * 35,
     now: () => isoNum('+' + Math.round((playerSpeedMul() - 1) * 100) + '%'),
     next: () => isoNum('+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%') },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
