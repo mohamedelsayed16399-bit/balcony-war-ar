@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r30 · 05:18";
+const BUILD = "r31 · 05:22";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -506,16 +506,31 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, 15.5, -82, 4); ctx.fill(); ctx.stroke();
   // throwing arm (back view, extended toward the aim)
-  const a = aiming ? aiming.angle : 3.05, pw = aiming ? aiming.power : 0;
+  // the release is a follow-through, not a snap back to rest: the arm carries past where the
+  // item left the hand and settles. This is the move the player makes most, so it gets the most.
+  const rel = (typeof G !== 'undefined' && G.release) ? Math.max(0, 1 - G.release.t / G.release.life) : 0;
+  const relEase = rel * rel;                       // fast out of the hand, slow back to rest
+  // and the arm travels back to its rest angle over the same 0.22 s instead of snapping there at
+  // the end: a follow-through that jumps is worse than no follow-through at all
+  const kk = 1 - rel, ease = kk * kk * (3 - 2 * kk);
+  let a = 3.05;
+  if (aiming) a = aiming.angle;
+  else if (rel > 0) {
+    let d = 3.05 - G.release.a;
+    while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+    a = G.release.a + d * ease;
+  }
+  const pw = aiming ? aiming.power : (rel > 0 ? .55 : 0);
   const sx = 12, sy = -52;
-  const len = 30 + pw * 14;
+  const len = 30 + pw * 14 + relEase * 9;
   const hx = sx + Math.cos(a) * len, hy = sy + Math.sin(a) * len;
   const mx = sx + Math.cos(a) * len * .5, my = sy + Math.sin(a) * len * .5;
   limb(ctx, sx, sy, mx, my, 11, '#1f6b4a');       // sleeve
   limb(ctx, mx, my, hx, hy, 8, COL.skin2);         // forearm
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, hx, hy, 4.6); ctx.fill(); ctx.stroke();
-  if (itemType) Art.item(ctx, itemType, hx + Math.cos(a) * 8, hy + Math.sin(a) * 8, .95, t * 2.4);
+  // the hand is empty for the first part of the follow-through: the item just left it
+  if (itemType && rel < .45) Art.item(ctx, itemType, hx + Math.cos(a) * 8, hy + Math.sin(a) * 8, .95, t * 2.4);
   ctx.restore();
 };
 
@@ -1273,6 +1288,7 @@ function updateFx(dt) {
     G.flyers = G.flyers.filter(f => f.t < 1);
   }
   // 0.34 s of recovery: long enough that the lean is still there when the freeze ends
+  if (G.release) { G.release.t += dt; if (G.release.t > G.release.life) G.release = null; }
   for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 3);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.hitFlash > 0) G.hitFlash -= dt;
@@ -2165,6 +2181,8 @@ function onUp(p) {
     G.ammoWarn = .5;
     AudioKit.sfx('ui');
   }
+  // the release is an action, not the absence of one: the arm has to follow through and come back
+  if (threw) G.release = { t: 0, life: .22, a };
   if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
   if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
   G.aiming = null;
