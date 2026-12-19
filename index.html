@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r9 · 03:46";
+const BUILD = "r10 · 03:50";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -675,13 +675,13 @@ Art.rightBuilding = (ctx) => {
   ctx.fillStyle = '#7d7d7d';
   for (const py of [250, 340, 430]) { rr(ctx, 208, py, 12, 5, 2); ctx.fill(); }
   ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(222, 352); ctx.lineTo(286, 358); ctx.stroke();
-  ctx.fillStyle = '#f2e3c4'; rr(ctx, 230, 352, 22, 30, 3); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(222, 330); ctx.lineTo(286, 336); ctx.stroke();
+  ctx.fillStyle = '#f2e3c4'; rr(ctx, 230, 330, 22, 30, 3); ctx.fill();
   ctx.strokeStyle = 'rgba(90,60,40,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
-  ctx.fillStyle = '#c9553f'; rr(ctx, 234, 358, 14, 6, 2); ctx.fill();
-  ctx.fillStyle = '#7fb2d9'; rr(ctx, 258, 356, 18, 24, 3); ctx.fill();
+  ctx.fillStyle = '#c9553f'; rr(ctx, 234, 336, 14, 6, 2); ctx.fill();
+  ctx.fillStyle = '#7fb2d9'; rr(ctx, 258, 334, 18, 24, 3); ctx.fill();
   ctx.strokeStyle = 'rgba(40,70,95,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.55)'; rr(ctx, 262, 360, 4, 16, 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; rr(ctx, 262, 338, 4, 16, 2); ctx.fill();
   // hanging lamp
   ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(336, 360); ctx.lineTo(336, 382); ctx.stroke();
@@ -855,6 +855,7 @@ function startWave(n) {
   G.maxAmmo = {};
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
   G.throws = 0; G.hits = 0; G.regen = 0;
+  G.arrowT = 1.8;
   G.mode = 'play';
   G.banner = { text: 'الموجة ' + n, sub: G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '', t: 0, life: 1.5 };
 }
@@ -986,6 +987,7 @@ function hurtPlayer(p) {
 // ---------------- update ----------------
 function update(dt) {
   G.t += dt;
+  if (G.arrowT > 0) G.arrowT = Math.max(0, G.arrowT - dt);
   if (G.mode !== 'play') { updateFx(dt); return; }
   G.waveTime += dt;
   // cooldowns
@@ -1030,6 +1032,7 @@ function update(dt) {
         if (!e.alive) continue;
         const cx = e.x, cy = e.y - 52 * e.s, rr2 = 28 * e.s;
         if (dist(p.x, p.y, cx, cy) < rr2 + p.r) {
+          p.hit = true;
           hitEnemy(e, p);
           if (p.splash) {
             burst(p.x, p.y, '#63c9f0', 18, 240, 4);
@@ -1040,12 +1043,19 @@ function update(dt) {
       }
       // bounce off right wall (slipper)
       if (!p.dead && p.bounce && p.x > W - 4 && p.vx > 0) { p.vx *= -.55; p.bounce--; AudioKit.sfx('bounce'); }
-      if (!p.dead && p.y > 520 && p.x < 250) { p.dead = true; burst(p.x, p.y, '#8a8a8a', 6, 90, 2.4); }
+      if (!p.dead && p.y > 520 && p.x < 250) { p.dead = true; burst(p.x, Math.min(p.y, 520), '#c8b79c', 10, 130, 3); popText(p.x, Math.min(p.y, 516) - 16, 'بعيد', '#ffb3a0', 13); }
     } else {
       if (p.x > 248 && p.y > 404) { hurtPlayer(p); p.dead = true; burst(p.x, p.y, '#ff9f8a', 12, 170, 3); }
       else if (p.y > 560 || p.x > W + 40 || p.x < -60) { p.dead = true; burst(p.x, Math.min(p.y, 555), '#777', 5, 80, 2); }
     }
     if (p.x < -60 || p.x > W + 60 || p.y > H + 60) p.dead = true;
+    if (p.from === 'you' && p.dead && !p.hit && !p.said) {
+      p.said = true;
+      const mx = clamp(p.x, 34, W - 34);
+      const my = mx > 240 ? Math.min(clamp(p.y, 70, 500), 372) : clamp(p.y, 70, 500);
+      popText(mx, my, 'بعيد', '#ffb3a0', 13);
+      burst(clamp(p.x, 8, W - 8), clamp(p.y, 60, 516), '#c8b79c', 7, 110, 2.8);
+    }
   }
   G.shots = G.shots.filter(p => !p.dead);
 
@@ -1198,6 +1208,37 @@ function render() {
   if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, G.mode === 'play' ? G.sel : null);
   drawCracks(ctx);
   Art.yourRail(ctx);
+  // «أنت» tag so the player never confuses himself with a neighbour
+  if (G.mode === 'play' || G.mode === 'waveclear') {
+    const py = Art.YOU.y - 104;
+    ctx.fillStyle = 'rgba(18,10,24,.78)'; rr(ctx, Art.YOU.x - 17, py - 9, 34, 17, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+    text(ctx, 'أنت', Art.YOU.x, py, 9.5, '#bff5cd', 'center', '700', false);
+  }
+  // one-off hint arrow toward the nearest neighbour at the start of every wave
+  if (G.arrowT > 0 && G.mode === 'play' && !G.aiming) {
+    let near = null, nd = 1e9;
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      const d = dist(e.x, e.y - 52 * e.s, Art.ORIGIN.x, Art.ORIGIN.y);
+      if (d < nd) { nd = d; near = e; }
+    }
+    if (near) {
+      const a = Math.atan2(near.y - 52 * near.s - Art.ORIGIN.y, near.x - Art.ORIGIN.x);
+      const fade = Math.min(1, G.arrowT / .5) * (.60 + .20 * Math.sin(G.t * 7));
+      const x0 = Art.ORIGIN.x + Math.cos(a) * 16, y0 = Art.ORIGIN.y + Math.sin(a) * 16;
+      const x1 = Art.ORIGIN.x + Math.cos(a) * 72, y1 = Art.ORIGIN.y + Math.sin(a) * 72;
+      ctx.globalAlpha = Math.max(0, fade);
+      ctx.strokeStyle = '#bff5cd'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x1 + Math.cos(a) * 9, y1 + Math.sin(a) * 9);
+      ctx.lineTo(x1 + Math.cos(a + 2.5) * 9, y1 + Math.sin(a + 2.5) * 9);
+      ctx.lineTo(x1 + Math.cos(a - 2.5) * 9, y1 + Math.sin(a - 2.5) * 9);
+      ctx.closePath(); ctx.fillStyle = '#bff5cd'; ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
   if (G.aiming && G.mode === 'play') drawAimArc(ctx, G.aiming.angle, G.aiming.power, 1, G.aiming.snap);
   if (G.lastArc && G.lastArc.t < .5) drawAimArc(ctx, G.lastArc.angle, G.lastArc.power, 1 - G.lastArc.t / .5, G.lastArc.snap);
   if (G.tut && G.mode === 'play' && G.throws === 0 && !G.aiming && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
