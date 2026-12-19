@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r43 · 07:25";
+const BUILD = "r44 · 07:44";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2116,8 +2116,12 @@ function drawMenu(ctx) {
 function drawWaveClear(ctx) {
   dim(ctx, .62);
   text(ctx, 'خلصت الموجة ' + G.wave + '!', W / 2, 190, 26, '#ffd45e');
-  text(ctx, 'كسبت ' + (25 + G.wave * 10) + ' عملة', W / 2, 226, 15, '#fff');
+  // THE NUMBER THE PLAYER IS PAID IS THE NUMBER THE PLAYER READS. This line used to recompute the
+  // reward from its own copy of the formula, and when the reward changed in r37 this copy did not:
+  // wave 1 said «كسبت 35» and paid 45, wave 4 said 65 and paid 90. A second copy of a formula is a
+  // second chance to be wrong. Read the field that was actually added to the wallet.
   const r = G.waveReport[G.waveReport.length - 1];
+  text(ctx, 'كسبت ' + (r ? r.coins : 0) + ' عملة', W / 2, 226, 15, '#fff');
   if (r) text(ctx, `رميات: ${r.throws} · إصابات: ${r.hits} · وقت: ${r.time}ث`, W / 2, 252, 11, '#c9e8ff');
   G.buttons = [];
   const y = 330;
