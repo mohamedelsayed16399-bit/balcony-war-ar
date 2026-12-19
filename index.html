@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r95 · 16:47 · bb79b87d";
+const BUILD = "r96 · 17:14 · ca2869b6";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -61,7 +61,7 @@ const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
 const COL = {
   sky1: '#2a1a4a', sky2: '#7a3f6d', sky3: '#f0a35e',
   wallA: '#e8c9a0', wallB: '#d7b083', wallC: '#c69a6d',
-  wallD: '#a87c58', shadow: 'rgba(60,30,20,.22)',
+  wallD: '#a87c58', shadow: 'rgba(46,22,16,.42)',
   ink: '#2a1a16', rail: '#6b4630', railHi: '#8d6040',
   tile: '#c9553f', tile2: '#a8442f',
   tomato: '#e33b2e', tomato2: '#ff6b52', leaf: '#3f9e42',
@@ -304,7 +304,10 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
   const bob = Math.sin(t * 3.1) * 1.5 * s;
   const sway = Math.sin(t * 2.1) * .03;
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s); ctx.rotate(sway);
-  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24, 6); ctx.fill();
+  // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
+  // puddle and leaves the character floating; the tight core is what says «standing on this».
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 24 * 1.28, 6 * 1.5); ctx.fill();
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24 * .82, 6 * .8); ctx.fill();
   // slippers
   ctx.fillStyle = '#6b4a2f'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
   ell(ctx, -8, -2, 6, 3); ctx.fill(); ctx.stroke();
@@ -395,7 +398,10 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
 Art.sayed = (ctx, x, y, s, t, st) => {
   const bob = Math.sin(t * 3.7 + 1) * 1.4 * s;
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
-  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24, 6); ctx.fill();
+  // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
+  // puddle and leaves the character floating; the tight core is what says «standing on this».
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 24 * 1.28, 6 * 1.5); ctx.fill();
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24 * .82, 6 * .8); ctx.fill();
   shoe(ctx, -9, 0, 1, '#5a3a22'); shoe(ctx, 9, 0, 1, '#5a3a22');
   // galabeya
   ctx.beginPath();
@@ -449,7 +455,10 @@ Art.sayed = (ctx, x, y, s, t, st) => {
 Art.shopKid = (ctx, x, y, s, t, st) => {
   const bob = Math.sin(t * 4.6) * 2 * s;
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
-  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 18, 5); ctx.fill();
+  // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
+  // puddle and leaves the character floating; the tight core is what says «standing on this».
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 18 * 1.28, 5 * 1.5); ctx.fill();
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 18 * .82, 5 * .8); ctx.fill();
   // sneakers
   ctx.fillStyle = '#f2f2f2'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.4;
   rr(ctx, -12, -7, 10, 7, 3); ctx.fill(); ctx.stroke();
@@ -498,7 +507,10 @@ Art.shopKid = (ctx, x, y, s, t, st) => {
 Art.boss = (ctx, x, y, s, t, st) => {
   const bob = Math.sin(t * 2.4 + 2) * 1.8 * s;
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
-  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 30, 7); ctx.fill();
+  // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
+  // puddle and leaves the character floating; the tight core is what says «standing on this».
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 30 * 1.28, 7 * 1.5); ctx.fill();
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 30 * .82, 7 * .8); ctx.fill();
   shoe(ctx, -11, 0, 1.2, '#4b2f1a'); shoe(ctx, 11, 0, 1.2, '#4b2f1a');
   // big galabeya belly
   ctx.beginPath(); ctx.moveTo(-15, -24); ctx.quadraticCurveTo(-26, -58, -18, -86);
@@ -604,7 +616,10 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   if (itemType && rel < .45) Art.item(ctx, itemType, hx, hy, .95 * s, t * 2.4);
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   if (hz > 0) { ctx.translate(hz * 6 * hdir, 0); ctx.scale(1 + .06 * hz, 1 - .09 * hz); }
-  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26, 7); ctx.fill();
+  // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
+  // puddle and leaves the character floating; the tight core is what says «standing on this».
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 26 * 1.28, 7 * 1.5); ctx.fill();
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26 * .82, 7 * .8); ctx.fill();
   // torso (back view, green shirt)
   ctx.beginPath();
   ctx.moveTo(-23, -2); ctx.quadraticCurveTo(-26, -40, -17, -56);
@@ -845,12 +860,107 @@ Art.alleyBack = (ctx) => {
   ctx.fillStyle = '#241a12'; ctx.fillRect(146, 520, 62, 120);
 };
 
+
+// ================= the wall itself =================
+// A flat fill is the single loudest «drawn on a computer» signal in a scene like this: every other thing on
+// the screen has a shape and a value, and the largest surface in the frame has neither. So the wall gets a
+// texture — and it is built ONCE, into a tile, and the background is pre-rendered once, so a richer wall costs
+// nothing per frame.
+// SCALE IS THE WHOLE THING. The alley is about 12 m across and 360 px wide, so 1 m is 30 px: a brick course
+// (25 cm) is 7.5 px, a floor is ~90 px. A texture at the wrong scale reads as wallpaper, which is worse than
+// no texture at all.
+Art.wallTile = () => {
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  let seed = 20251219;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) & 0x7fffffff) / 0x7fffffff;   // deterministic
+  // the light comes from the upper left, so every mark gets a dark side and a lit lip on its upper-left
+  const LIP = 'rgba(255,244,220,.20)';
+
+  // 1. old plaster: hairline noise, both directions, at the scale of grain rather than of pattern
+  for (let i = 0; i < 2600; i++) {
+    const px = rnd() * S, py = rnd() * S, a = .018 + rnd() * .05;
+    x.fillStyle = rnd() < .5 ? 'rgba(70,44,30,' + a + ')' : 'rgba(255,246,225,' + (a * .8) + ')';
+    x.fillRect(px, py, 1 + (rnd() < .15 ? 1 : 0), 1);
+  }
+  // 2. cracks: a wandering line with a lit lip on the side the light comes from
+  for (let k = 0; k < 9; k++) {
+    let px = rnd() * S, py = rnd() * S, ang = rnd() * TAU;
+    const pts = [[px, py]];
+    for (let seg = 0; seg < 5 + (rnd() * 6 | 0); seg++) {
+      ang += (rnd() - .5) * 1.5;
+      px += Math.cos(ang) * (4 + rnd() * 11); py += Math.sin(ang) * (4 + rnd() * 11);
+      pts.push([px, py]);
+    }
+    const draw = (dx, dy, col, w) => {
+      x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.beginPath();
+      pts.forEach((p, i) => i ? x.lineTo(p[0] + dx, p[1] + dy) : x.moveTo(p[0] + dx, p[1] + dy));
+      x.stroke();
+    };
+    draw(.7, .7, LIP, .9);
+    draw(0, 0, 'rgba(84,54,36,.42)', .9);
+  }
+  // 3. where the plaster has fallen off, the brick underneath — 25 cm courses at 30 px/m
+  for (let k = 0; k < 3; k++) {
+    const bx = rnd() * (S - 46), by = rnd() * (S - 34), bw = 24 + rnd() * 22, bh = 14 + rnd() * 16;
+    // A RECTANGLE IS A STICKER. Spalled plaster breaks along an irregular edge, so the patch is clipped to a
+    // jagged polygon — a clean rect read as something stuck on the wall rather than something fallen off it.
+    const jag = [];
+    const edges = [[bx, by], [bx + bw, by], [bx + bw, by + bh], [bx, by + bh]];
+    for (let e = 0; e < 4; e++) {
+      const a = edges[e], b2 = edges[(e + 1) % 4], n = 3 + (rnd() * 3 | 0);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        const jx = (rnd() - .5) * 6, jy = (rnd() - .5) * 6;
+        jag.push([a[0] + (b2[0] - a[0]) * t + jx, a[1] + (b2[1] - a[1]) * t + jy]);
+      }
+    }
+    x.save(); x.beginPath();
+    jag.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]));
+    x.closePath(); x.clip();
+    x.fillStyle = 'rgba(168,120,92,.55)'; x.fillRect(bx, by, bw, bh);
+    for (let row = 0; row * 7.5 < bh; row++) {
+      const off = (row % 2) * 7;
+      for (let col = -1; col * 15 < bw + 15; col++) {
+        x.fillStyle = 'rgba(146,86,66,.5)';
+        x.fillRect(bx + col * 15 + off + 1, by + row * 7.5 + 1, 13, 5.5);
+        x.fillStyle = 'rgba(255,240,215,.16)';
+        x.fillRect(bx + col * 15 + off + 1, by + row * 7.5 + 1, 13, 1.2);
+      }
+    }
+    x.restore();
+    // the lip of plaster around the hole, following the same jagged edge
+    x.strokeStyle = LIP; x.lineWidth = 1.4; x.beginPath();
+    jag.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]));
+    x.closePath(); x.stroke();
+  }
+  // 4. damp: soft dark blooms, heavier low down where water sits
+  for (let k = 0; k < 5; k++) {
+    const cx = rnd() * S, cy = S * (.45 + rnd() * .55), r = 12 + rnd() * 26;
+    const g = x.createRadialGradient(cx, cy, 1, cx, cy, r);
+    g.addColorStop(0, 'rgba(58,40,30,.22)'); g.addColorStop(.6, 'rgba(58,40,30,.10)'); g.addColorStop(1, 'rgba(58,40,30,0)');
+    x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, r, r * .72, 0, 0, TAU); x.fill();
+  }
+  // 5. one long seam where two pours of plaster met
+  x.strokeStyle = 'rgba(90,60,40,.20)'; x.lineWidth = 1.2;
+  x.beginPath(); x.moveTo(S * .62, 0); x.lineTo(S * .60, S * .5); x.lineTo(S * .63, S); x.stroke();
+  return c;
+};
+
 Art.leftBuilding = (ctx) => {
   const g = ctx.createLinearGradient(0, 60, 150, 60);
   g.addColorStop(0, '#d9b183'); g.addColorStop(.7, '#c69a6d'); g.addColorStop(1, '#b78b60');
   ctx.fillStyle = g; ctx.fillRect(-10, 56, 160, 500);
   ctx.fillStyle = 'rgba(255,255,255,.09)'; ctx.fillRect(-10, 56, 46, 500);
   ctx.fillStyle = 'rgba(110,72,44,.16)'; ctx.fillRect(118, 56, 32, 500);
+  // the plaster. The pattern is anchored per wall with a translate, so the tile does not line up across
+  // buildings and the repeat never shows as a grid.
+  if (Art._wallPat) {
+    ctx.save(); ctx.globalAlpha = .62; ctx.translate(7, 21);
+    ctx.fillStyle = Art._wallPat; ctx.fillRect(-17, 35, 160, 500);
+    ctx.restore();
+  }
   // roof
   ctx.fillStyle = '#a87c58'; ctx.fillRect(-10, 46, 160, 14);
   // (roof water tank removed: it sat behind the HUD panel and read as a grey blob)
@@ -933,6 +1043,11 @@ Art.rightBuilding = (ctx) => {
   g.addColorStop(0, '#e0c196'); g.addColorStop(1, '#cfa87c');
   ctx.fillStyle = g; ctx.fillRect(205, 40, 170, 520);
   ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(205, 40, 34, 520);
+  if (Art._wallPat) {
+    ctx.save(); ctx.globalAlpha = .58; ctx.translate(139, 63);
+    ctx.fillStyle = Art._wallPat; ctx.fillRect(66, -23, 170, 520);
+    ctx.restore();
+  }
   ctx.fillStyle = '#a87c58'; ctx.fillRect(205, 32, 170, 12);
   // balcony back wall tiles
   ctx.fillStyle = '#c9553f'; ctx.fillRect(205, 396, 170, 10);
@@ -1029,6 +1144,8 @@ Art.buildBackground = (scale) => {
   c.width = W * scale; c.height = H * scale;
   const x = c.getContext('2d');
   x.scale(scale, scale);
+  // one tile, one pattern, built here and reused by every wall in the frame
+  Art._wallPat = x.createPattern(Art.wallTile(), 'repeat');
   Art.sky(x, 0);
   Art.alleyBack(x);
   Art.leftBuilding(x);
