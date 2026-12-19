@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r58 · 10:54";
+const BUILD = "r59 · 11:11";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1029,10 +1029,13 @@ const ITEM_ORDER = ['tomato', 'slipper', 'water', 'egg'];
 // WHAT EACH ITEM IS FOR, read off the item's own numbers rather than written beside them: a tag
 // that says «بترش» on something with no splash is the r45 bug in words. Order matters — the first
 // property that is set wins, and the fallback only claims «أعلى ضرر» for the item that has it.
-const itemTag = it => it.splash ? 'بترش على اللي حواليه'
+const itemTag = it => (it.splash ? 'بترش على اللي حواليه'
   : it.stun ? 'بتوقّف اللي تيجي فيه'
   : it.bounce ? 'بتتهزّ وبتكمل'
-  : it.dmg === Math.max(...ITEM_ORDER.map(k => ITEMS[k].dmg)) ? 'أعلى ضرر' : 'الأساسي';
+  : it.dmg === Math.max(...ITEM_ORDER.map(k => ITEMS[k].dmg)) ? 'أعلى ضرر' : 'الأساسي')
+  // AND HOW MUCH IT COSTS THEM. The tag said what an item does and never what it is worth, so
+  // «أعلى ضرر» was a claim with no number behind it. Same row as the fight reads.
+  + ' · ' + it.dmg;
 
 const ENEMIES = {
   kid: { name: 'الواد بتاع الدكان', hp: 48, dmg: 5, item: 'can', interval: 2.15, spread: .06, short: 'الواد' },
@@ -2081,9 +2084,13 @@ function drawHUD(ctx) {
     rr(ctx, x, y, bw, bh, 10); ctx.fill();
     ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,210,120,.35)'; ctx.lineWidth = on ? 2.4 : 1.4; ctx.stroke();
     Art.item(ctx, k, x + bw / 2, y + 20, k === 'slipper' ? 1.32 : 1.05, 0);
-    text(ctx, it.name, x + bw / 2, y + 38, 11, on ? '#2a1a16' : '#ffe9c0');
+    // NO OUTLINE ON THE CARD YOU ARE HOLDING. Every label carries a 2px dark stroke so it survives a
+    // busy background; on the yellow selected card that stroke was the same colour as the letters, so
+    // «مية» closed up into a blob — the one card you are actually holding was the least readable in
+    // the row. Dark text on a light card does not need a dark outline.
+    text(ctx, it.name, x + bw / 2, y + 38, 11, on ? '#2a1a16' : '#ffe9c0', 'center', '700', !on);
     const ammo = G.ammo[k] || 0;
-    text(ctx, '×' + ammo, x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right');
+    text(ctx, '×' + ammo, x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right', '700', !on);
     if (G.cd[k] > 0) {
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       const frac = G.cd[k] / it.cd;
