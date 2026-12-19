@@ -1025,6 +1025,7 @@ function update(dt) {
 function updateFx(dt) {
   if (G.banner) G.banner.t += dt;
   if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
+  if (G.lastArc) { G.lastArc.t += dt; if (G.lastArc.t > .55) G.lastArc = null; }
   if (G.flyers && G.flyers.length) {
     for (const f of G.flyers) f.t += dt * 1.7;
     G.flyers = G.flyers.filter(f => f.t < 1);
@@ -1114,8 +1115,9 @@ function render() {
   Art.leftDecor(ctx);
 
   // aim lock ring on the enemy the throw will hit
-  if (G.aiming && G.aiming.snap) {
-    const e = G.enemies.find(en => en.id === G.aiming.snap && en.alive);
+  const lockId = (G.aiming && G.aiming.snap) || (G.lastArc && G.lastArc.t < .5 && G.lastArc.snap);
+  if (lockId) {
+    const e = G.enemies.find(en => en.id === lockId && en.alive);
     if (e) {
       const cx = e.x, cy = e.y - 52 * e.s, rr3 = 24 * e.s + 6 + Math.sin(G.t * 10) * 2;
       ctx.strokeStyle = 'rgba(120,240,150,.95)'; ctx.lineWidth = 2.6;
@@ -1144,7 +1146,8 @@ function render() {
   if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, G.mode === 'play' ? G.sel : null);
   drawCracks(ctx);
   Art.yourRail(ctx);
-  if (G.aiming && G.mode === 'play') drawAimArc(ctx);
+  if (G.aiming && G.mode === 'play') drawAimArc(ctx, G.aiming.angle, G.aiming.power, 1, G.aiming.snap);
+  if (G.lastArc && G.lastArc.t < .5) drawAimArc(ctx, G.lastArc.angle, G.lastArc.power, 1 - G.lastArc.t / .5, G.lastArc.snap);
   if (G.tut && G.mode === 'play' && G.throws === 0 && !G.aiming && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
 
   // coins flying to the counter
@@ -1244,6 +1247,28 @@ function drawEnemy(ctx, e) {
     ell(ctx, e.x, e.y - 52 * e.s, 22 * e.s, 44 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
   }
+  // egg on the face while stunned
+  if (e.stun > 0) {
+    const hx = e.x, hy = e.y - 92 * e.s;
+    ctx.fillStyle = '#fdf6e6'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8;
+    ell(ctx, hx, hy, 13 * e.s, 10 * e.s); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcc33'; circle(ctx, hx + 2, hy + 1, 4.8 * e.s); ctx.fill();
+    ctx.fillStyle = '#fdf6e6';
+    for (let i = 0; i < 3; i++) { ell(ctx, hx + (i - 1) * 7 * e.s, hy + 11 * e.s + i * 3, 2.3 * e.s, 4.2 * e.s); ctx.fill(); }
+    for (let i = 0; i < 3; i++) {
+      const a = G.t * 6 + i * 2.1;
+      ctx.fillStyle = '#ffd45e';
+      circle(ctx, hx + Math.cos(a) * 17 * e.s, hy - 13 * e.s + Math.sin(a) * 5 * e.s, 2); ctx.fill();
+    }
+  }
+  // wet drips
+  if (e.wet > 0) {
+    ctx.strokeStyle = 'rgba(99,201,240,.9)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const dx = (i - 1.5) * 9 * e.s, yy = e.y - 62 * e.s + (i % 2) * 15 + Math.sin(G.t * 3 + i) * 2;
+      ctx.beginPath(); ctx.moveTo(e.x + dx, yy); ctx.lineTo(e.x + dx, yy + 7); ctx.stroke();
+    }
+  }
   if (G.mode === 'menu') { ctx.restore(); return; }
   // hp bar
   const bw = 46 * e.s, bh = 5;
@@ -1275,17 +1300,17 @@ function drawShot(ctx, p) {
   for (let i = 0; i < p.trail.length; i++) {
     const tp = p.trail[i];
     ctx.globalAlpha = (i / p.trail.length) * .35;
-    ctx.fillStyle = p.from === 'you' ? '#ffd9a0' : '#ff9a9a';
+    ctx.fillStyle = p.from === 'you' ? '#ffd9a0' : 'rgba(255,90,70,.85)';
     circle(ctx, tp.x, tp.y, p.r * (.35 + i / p.trail.length * .5)); ctx.fill();
   }
   ctx.globalAlpha = 1;
   Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : .95, p.rot);
 }
 
-function drawAimArc(ctx) {
+function drawAimArc(ctx, angle, power, alpha, snapId) {
   const it = ITEMS[G.sel];
-  const speed = it.speed * playerSpeedMul() * (.38 + .62 * G.aiming.power);
-  const a = G.aiming.angle;
+  const speed = it.speed * playerSpeedMul() * (.38 + .62 * power);
+  const a = angle;
   let x = Art.ORIGIN.x, y = Art.ORIGIN.y;
   let vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
   const g = GRAV * it.grav;
@@ -1295,28 +1320,25 @@ function drawAimArc(ctx) {
     if (i % 3 === 0) pts.push({ x, y });
     if (y > 566 || x < 6 || x > W - 6) break;
   }
-  // dotted arc
+  const snapped = !!snapId;
   pts.forEach((p, i) => {
     const k = i / pts.length;
-    ctx.globalAlpha = .95 - k * .45;
-    ctx.fillStyle = 'rgba(30,14,20,.55)'; circle(ctx, p.x, p.y, 4.1); ctx.fill();
-    ctx.fillStyle = i < 6 ? '#fff3c4' : '#ffd45e'; circle(ctx, p.x, p.y, 2.9); ctx.fill();
+    ctx.globalAlpha = (1 - k * .45) * alpha;
+    ctx.fillStyle = 'rgba(30,14,20,.55)'; circle(ctx, p.x, p.y, 4.3); ctx.fill();
+    ctx.fillStyle = snapped ? '#8ff0a8' : (i < 6 ? '#fff3c4' : '#ffd45e');
+    circle(ctx, p.x, p.y, 3.1); ctx.fill();
   });
-  ctx.globalAlpha = 1;
-  // landing marker
+  ctx.globalAlpha = alpha;
+  // landing marker only when free-aiming (the lock ring marks the target otherwise)
   const last = pts[pts.length - 1];
-  if (last) {
-    ctx.strokeStyle = G.aiming.snap ? 'rgba(120,240,150,.95)' : 'rgba(255,243,196,.9)'; ctx.lineWidth = G.aiming.snap ? 2.6 : 2;
-    circle(ctx, last.x, Math.min(last.y, 560), 9); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(last.x - 13, Math.min(last.y, 560)); ctx.lineTo(last.x + 13, Math.min(last.y, 560)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(last.x, Math.min(last.y, 560) - 13); ctx.lineTo(last.x, Math.min(last.y, 560) + 13); ctx.stroke();
+  if (last && !snapped) {
+    ctx.strokeStyle = 'rgba(255,243,196,.9)'; ctx.lineWidth = 2;
+    const ly = Math.min(last.y, 560);
+    circle(ctx, last.x, ly, 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x - 13, ly); ctx.lineTo(last.x + 13, ly); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x, ly - 13); ctx.lineTo(last.x, ly + 13); ctx.stroke();
   }
-  // power meter by your hand
-  const pw = G.aiming.power;
-  const bx = 214, by = 556;
-  ctx.fillStyle = 'rgba(18,10,24,.7)'; rr(ctx, bx, by, 72, 8, 4); ctx.fill();
-  ctx.fillStyle = pw > .8 ? '#ff7a4c' : pw > .5 ? '#ffd45e' : '#8fe0a0';
-  rr(ctx, bx + 1, by + 1, 70 * pw, 6, 3); ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 // ---------------- HUD ----------------
@@ -1347,7 +1369,7 @@ function drawHUD(ctx) {
   }
   // enemies left
   const left = G.enemies.filter(e => e.alive).length;
-  text(ctx, 'فاضل ' + left, W - 20, 44, 10, '#ffb3a0', 'right');
+  text(ctx, 'فاضل ' + left, W - 30, 44, 9.5, '#ffb3a0', 'right');
 
   // item selector
   const bw = 74, bh = 58, gap = 6;
@@ -1630,6 +1652,7 @@ function onUp(p) {
   const speed = it.speed * playerSpeedMul() * (.38 + .62 * G.aiming.power);
   const a = G.aiming.angle;
   const threw = playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
+  if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
   if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
   G.aiming = null;
 }
