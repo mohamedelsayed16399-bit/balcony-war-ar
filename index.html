@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r70 · 12:55";
+const BUILD = "r71 · 13:02";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -167,6 +167,25 @@ const AudioKit = {
     tick();
   },
   stopMusic() { if (this.musicTimer) { clearTimeout(this.musicTimer); this.musicTimer = null; } }
+};
+
+// ---------------- haptics ----------------
+// THE PHONE ANSWERS BACK. The whole game is thumb-on-glass: a hit that lands, an enemy that drops and a
+// cleared wave are the three moments worth feeling, and on Android the vibration motor says them without
+// a sound (people play this muted). Not a per-frame effect — 120 ms apart at most, so a splash that
+// catches two enemies cannot turn into a rattle. iOS has no vibrate API and this silently does nothing.
+const Buzz = {
+  last: 0,
+  hit(pattern) {
+    try {
+      if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+      const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (t - this.last < 120) return false;
+      this.last = t;
+      navigator.vibrate(pattern);
+      return true;
+    } catch (e) { return false; }
+  }
 };
 
 // ---------------- persistence ----------------
@@ -1372,6 +1391,7 @@ function hitEnemy(e, p) {
     G.shake = Math.max(G.shake, 9);
     // sound last: game state is already written, so an audio failure can never undo it
     AudioKit.sfx('ko');
+    Buzz.hit(18);
   } else {
     AudioKit.sfx(p.type === 'egg' ? 'egg' : 'splat');
   }
@@ -1390,6 +1410,7 @@ function hurtPlayer(p) {
   if (dead) { G.hp = 0; G.over = true; G.mode = 'lose'; }
   // audio last: state is already settled before any sound is attempted
   AudioKit.sfx('hurt');
+  Buzz.hit(dead ? 90 : 40);
   if (dead) AudioKit.sfx('lose');
 }
 
@@ -1487,6 +1508,7 @@ function update(dt) {
       G.hp = Math.min(G.maxHp, G.hp + 12);
       G.coins += reward;
       AudioKit.sfx('win');
+      Buzz.hit([22, 40, 22]);   // the wave is cleared: two taps, not one
       Store.data.best = Math.max(Store.data.best || 0, G.wave); Store.save();
       G.damage = Math.max(0, G.damage - 1.2);
       G.waveReport.push({ wave: G.wave, hpLeft: Math.round(G.hp), maxHp: G.maxHp, throws: G.throws, hits: G.hits, time: +G.waveTime.toFixed(1), coins: reward });
