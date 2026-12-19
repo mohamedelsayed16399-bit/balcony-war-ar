@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r54 · 10:09";
+const BUILD = "r55 · 10:10";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2310,12 +2310,22 @@ function drawUpgrade(ctx) {
     }
     if (!maxed) G.buttons.push({ id: 'up:' + u.key, x, y, w, h });
   });
+  // THE FOOTER IS PART OF THE SCREEN. The button floated on the street and the one line that says
+  // why you should spend («الترقيات بتتحفظ على جهازك») was 10px at 50% white, laid straight on the
+  // dimmed scene — the least readable thing on the screen and the only argument for buying. The
+  // same card the lose screen uses now holds the button and the note, and the note is measured
+  // against that card rather than against whatever balcony is behind it.
+  const upCard = { x: W / 2 - 148, y: 476, w: 296, h: 112 };
+  G.upCard = upCard;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, upCard.x, upCard.y, upCard.w, upCard.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
   const y = 490;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y, 192, 46, 14); ctx.fill();
   ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
   text(ctx, 'ابدأ الموجة ' + (G.wave + 1), W / 2, y + 23, 17, '#12351d');
   G.buttons.push({ id: 'nextwave', x: W / 2 - 96, y, w: 192, h: 46 });
-  text(ctx, 'الترقيات بتتحفظ على جهازك', W / 2, 560, 10, 'rgba(255,255,255,.5)');
+  text(ctx, 'الترقيات بتتحفظ على جهازك', W / 2, 560, 11, 'rgba(255,255,255,.74)');
 }
 
 function drawLose(ctx) {
