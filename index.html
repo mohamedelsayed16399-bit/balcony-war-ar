@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r21 · 04:32";
+const BUILD = "r22 · 04:35";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -549,7 +549,7 @@ Art.sky = (ctx, t) => {
 // distant city seen through the alley
 Art.alleyBack = (ctx) => {
   const ag = ctx.createLinearGradient(146, 0, 208, 0);
-  ag.addColorStop(0, '#3b2a52'); ag.addColorStop(.55, '#4d3766'); ag.addColorStop(1, '#33244a');
+  ag.addColorStop(0, '#4b3627'); ag.addColorStop(.55, '#5f462f'); ag.addColorStop(1, '#402e21');
   ctx.fillStyle = ag; ctx.fillRect(146, 150, 62, 490);
   // vertical light: sky glow at the top, deep shadow at the bottom, so the strip is not one flat value
   const vg = ctx.createLinearGradient(0, 150, 0, 520);
@@ -574,10 +574,10 @@ Art.alleyBack = (ctx) => {
   });
   ctx.fillStyle = 'rgba(99,201,240,.30)'; rr(ctx, 176, 150, 14, 18, 2); ctx.fill();
   // distant skyline blocks
-  ctx.fillStyle = '#3a2552';
+  ctx.fillStyle = '#3b2a1d';
   for (let i = 0; i < 5; i++) { const h = 40 + (i % 3) * 26; ctx.fillRect(148 + i * 13, 470 - h, 12, h); }
   // minaret
-  ctx.fillStyle = '#33204a';
+  ctx.fillStyle = '#35251a';
   ctx.fillRect(176, 318, 13, 152);
   ctx.fillRect(172, 330, 21, 5);   // balcony ring
   ctx.fillRect(172, 372, 21, 4);
@@ -588,7 +588,7 @@ Art.alleyBack = (ctx) => {
   // warm window light in the alley
   ctx.fillStyle = 'rgba(255,215,94,.10)'; ctx.fillRect(146, 380, 62, 90);
   // alley floor
-  ctx.fillStyle = '#241a2e'; ctx.fillRect(146, 520, 62, 120);
+  ctx.fillStyle = '#241a12'; ctx.fillRect(146, 520, 62, 120);
 };
 
 Art.leftBuilding = (ctx) => {
