@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r83 · 14:44";
+const BUILD = "r84 · 14:54";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2321,7 +2321,7 @@ function drawPerf(ctx) {
     'p50 ' + s.p50.toFixed(1) + ' ms   p95 ' + s.p95.toFixed(1) + ' ms',
     'draws/frame ' + PERF_BUF.frameCalls + '   frames ' + s.n,
     'screen ' + Math.round(window.innerWidth) + 'x' + Math.round(window.innerHeight) + '  dpr ' + View.dpr,
-    (PERF_BUF.gl || 'no webgl').slice(0, 44)
+    'canvas ' + View.cv.width + 'x' + View.cv.height
   ];
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2877,14 +2877,9 @@ function perfInit() {
       P[k] = function (...a) { PERF_BUF.calls++; return o.apply(this, a); };
     }
   } catch (e) { }
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
-    if (gl) {
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      PERF_BUF.gl = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'webgl (renderer hidden)';
-    } else PERF_BUF.gl = 'no webgl';
-  } catch (e) { PERF_BUF.gl = 'unknown'; }
+  // no WebGL probe: this is a 2D canvas game, so the answer is always «no webgl» and it told nobody
+  // anything. The number that matters on a phone is how many pixels the canvas really is — the overlay
+  // prints canvas.width x canvas.height next to the screen size and the dpr, which is the whole story.
 }
 function perfSample(dt, frameCalls) {
   if (!PERF) return;
