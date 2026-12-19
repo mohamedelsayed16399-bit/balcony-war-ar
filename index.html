@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r23 · 04:46";
+const BUILD = "r24 · 04:58";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1122,7 +1122,7 @@ function update(dt) {
     p.vy += p.grav * dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     p.rot += p.vr * dt;
-    if (p.life > .02) { p.trail.push({ x: p.x, y: p.y, t: 0 }); if (p.trail.length > 10) p.trail.shift(); }
+    if (p.life > .02) { p.trail.push({ x: p.x, y: p.y, t: 0 }); if (p.trail.length > 6) p.trail.shift(); }
 
     if (p.from === 'you') {
       for (const e of G.enemies) {
@@ -1575,15 +1575,40 @@ function drawEnemy(ctx, e) {
   ctx.restore();
 }
 
-function drawShot(ctx, p) {
-  // trail
-  for (let i = 0; i < p.trail.length; i++) {
-    const tp = p.trail[i];
-    ctx.globalAlpha = (i / p.trail.length) * .35;
-    ctx.fillStyle = p.from === 'you' ? '#ffd9a0' : 'rgba(255,120,90,.9)';
-    circle(ctx, tp.x, tp.y, p.r * (.4 + i / p.trail.length * .55)); ctx.fill();
+// a motion trail drawn as one filled wedge: widest at the object, fading to nothing at the tail.
+// (stroked segments show their width steps; a single polygon tapers cleanly.)
+function taperTrail(ctx, pts, wHead, wTail, rgb) {
+  const n = pts.length;
+  if (n < 2) return;
+  const L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const k = i / (n - 1);
+    const w = (wTail + k * (wHead - wTail)) / 2;
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+    L.push({ x: pts[i].x - dy * w, y: pts[i].y + dx * w });
+    R.push({ x: pts[i].x + dy * w, y: pts[i].y - dx * w });
   }
-  ctx.globalAlpha = 1;
+  const g = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[n - 1].x, pts[n - 1].y);
+  g.addColorStop(0, 'rgba(' + rgb + ',0)');
+  g.addColorStop(.55, 'rgba(' + rgb + ',.26)');
+  g.addColorStop(1, 'rgba(' + rgb + ',.62)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(L[0].x, L[0].y);
+  for (let i = 1; i < n; i++) ctx.lineTo(L[i].x, L[i].y);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(R[i].x, R[i].y);
+  ctx.closePath();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawShot(ctx, p) {
+  // trail: one short fat taper from the object backwards, gone inside two body lengths.
+  // long and thin reads as dust; short and thick reads as speed.
+  taperTrail(ctx, p.trail, p.r * 1.55, 2.2, p.from === 'you' ? '255,217,160' : '255,120,90');
   Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : 1.18, p.rot);
 }
 
@@ -1761,12 +1786,7 @@ function drawMenu(ctx) {
   ctx.fillStyle = '#a87c58'; rr(ctx, 222, 338, 52, 10, 3); ctx.fill();
   ctx.strokeStyle = 'rgba(60,40,25,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(225, 348, 46, 4);
-  for (let i = 0; i < 3; i++) {
-    ctx.globalAlpha = .34 - i * .10;
-    ctx.fillStyle = '#e33b2e';
-    circle(ctx, 211 + i * 11, 255 + i * 4, 2.8 - i * .55); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  taperTrail(ctx, [{ x: 223, y: 262 }, { x: 216, y: 259 }, { x: 210, y: 257 }, { x: 205, y: 254 }, { x: 200, y: 251 }], 13, 2.2, '255,217,160');
   Art.item(ctx, 'tomato', 196, 250, .8, -.45);
   // title board
   ctx.save();
