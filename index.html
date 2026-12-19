@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r44 · 07:44";
+const BUILD = "r45 · 08:07";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1094,7 +1094,7 @@ function startWave(n) {
     };
     G.enemies.push(e);
   });
-  const ammoBonus = 1 + (G.up.ammo || 0) * .18;
+  const ammoBonus = 1 + (G.up.ammo || 0) * UP_GAIN.ammo;
   G.maxAmmo = {};
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
   G.throws = 0; G.hits = 0; G.regen = 0;
@@ -1103,7 +1103,11 @@ function startWave(n) {
   G.banner = { text: 'الموجة ' + n, sub: G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '', t: 0, life: 1.5 };
 }
 
-function playerSpeedMul() { return 1 + (G.up.power || 0) * .07; }
+// ONE NUMBER PER UPGRADE. The shop card prints these, and the code that applies the upgrade reads
+// the same constants, so a card can never promise something the purchase does not do. The card used
+// to hand-write «+20 صحة» while the code added 22, and «+7%» while the visible gain was 3.6% of it.
+const UP_GAIN = { power: .07, ammo: .18, hp: 20, crit: .06 };
+function playerSpeedMul() { return 1 + (G.up.power || 0) * UP_GAIN.power; }
 
 // THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
 // Speed used to be base * mul * (.38 + .62 * drag), so buying «قوة الرمية» raised the FLOOR as well
@@ -1126,9 +1130,15 @@ const DRAG_LO = .18;                       // the shortest useful drag, as updat
 const DRAG_FLOOR = .38 + .62 * DRAG_LO;    // .4916 of base at every level
 function throwSpeed(it, power) {
   const q = clamp((clamp(power, DRAG_LO, 1) - DRAG_LO) / (1 - DRAG_LO), 0, 1);
-  return it.speed * (DRAG_FLOOR + (1 - DRAG_FLOOR) * q * playerSpeedMul());
+  // The card promises «+7% سرعة» per level, and that promise is about the hardest throw a player
+  // can make, so the multiplier is mapped onto the range ABOVE the floor instead of multiplied
+  // across the whole of it. Full drag comes out at exactly playerSpeedMul(); the floor stays at
+  // DRAG_FLOOR at every level. Before this the card promised 7% and the throw got 3.6%, because
+  // the multiplier only ever touched the 50.8% of the range above the floor.
+  const m = 1 + (playerSpeedMul() - 1) / (1 - DRAG_FLOOR);
+  return it.speed * (DRAG_FLOOR + (1 - DRAG_FLOOR) * q * m);
 }
-function critChance() { return (G.up.crit || 0) * .06; }
+function critChance() { return (G.up.crit || 0) * UP_GAIN.crit; }
 
 // ballistic helper: find launch velocity that lands at target (canvas coords, y down)
 function solveShot(x0, y0, x1, y1, speed) {
@@ -1387,11 +1397,19 @@ function updateFx(dt) {
 }
 
 // ---------------- upgrades ----------------
+const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'قوة الرمية', desc: '+7% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35, icon: '💪' },
-  { key: 'ammo', name: 'مخزون أكبر', desc: '+18% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40, icon: '🧺' },
-  { key: 'hp', name: 'صحة البلكونة', desc: '+20 صحة', max: 5, cost: l => 50 + l * 45, icon: '🧱' },
-  { key: 'crit', name: 'عين صايبة', desc: '+6% ضربة قاضية', max: 4, cost: l => 55 + l * 50, icon: '🎯' }
+  { key: 'power', name: 'قوة الرمية', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+    now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%' },
+  // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
+  // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
+  { key: 'ammo', name: 'مخزون أكبر', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+    now: () => '+' + Math.round((ITEM_ORDER.reduce((a, k) => a + Math.round(ITEMS[k].ammo * (1 + (G.up.ammo || 0) * UP_GAIN.ammo)), 0) /
+      ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
+  { key: 'hp', name: 'صحة البلكونة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
+    now: () => '+' + ((G.up.hp || 0) * UP_GAIN.hp) + ' صحة' },
+  { key: 'crit', name: 'عين صايبة', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
+    now: () => '+' + Math.round(critChance() * 100) + '%' }
 ];
 function buyUpgrade(key) {
   const u = UPGRADES.find(u => u.key === key);
@@ -1400,7 +1418,7 @@ function buyUpgrade(key) {
   const price = u.cost(lvl);
   if (G.coins < price) return false;
   G.coins -= price; G.up[key] = lvl + 1;
-  if (key === 'hp') { G.maxHp += 22; G.hp = Math.min(G.maxHp, G.hp + 22); }
+  if (key === 'hp') { G.maxHp += UP_GAIN.hp; G.hp = Math.min(G.maxHp, G.hp + UP_GAIN.hp); }
   Store.data.up = G.up; Store.save();
   AudioKit.sfx('coin');
   return true;
@@ -2143,13 +2161,16 @@ function drawUpgrade(ctx) {
     ctx.fillStyle = can ? 'rgba(40,70,45,.95)' : 'rgba(30,20,36,.95)';
     rr(ctx, x, y, w, h, 12); ctx.fill();
     ctx.strokeStyle = can ? '#8fe0a0' : 'rgba(255,210,120,.3)'; ctx.lineWidth = 2; ctx.stroke();
-    text(ctx, u.name, x + w - 12, y + 20, 15, '#ffe9c0', 'right');
-    text(ctx, u.desc, x + w - 12, y + 40, 10.5, '#c9a97a', 'right');
-    text(ctx, maxed ? 'خلص' : price + ' عملة', x + w - 12, y + 56, 11, maxed ? '#8fe0a0' : can ? '#ffd45e' : '#a08070', 'right');
+    text(ctx, u.name, x + w - 12, y + 17, 15, '#ffe9c0', 'right');
+    text(ctx, u.desc, x + w - 12, y + 34, 10, '#c9a97a', 'right');
+    // what the player ALREADY OWNS, from the same function that applies it: a shop that only says
+    // what a level costs never shows a buyer that their coins changed anything.
+    text(ctx, u.now(), x + w - 12, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.32)', 'right');
+    text(ctx, maxed ? 'خلص' : price + ' عملة', x + 16, y + 50, 11, maxed ? '#8fe0a0' : can ? '#ffd45e' : '#a08070', 'left');
     // level pips
     for (let p = 0; p < u.max; p++) {
       ctx.fillStyle = p < lvl ? '#ffd45e' : 'rgba(255,255,255,.18)';
-      circle(ctx, x + 16 + p * 12, y + 22, 4); ctx.fill();
+      circle(ctx, x + 16 + p * 12, y + 17, 4); ctx.fill();
     }
     if (!maxed) G.buttons.push({ id: 'up:' + u.key, x, y, w, h });
   });
