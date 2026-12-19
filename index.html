@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r35 · 05:35";
+const BUILD = "r36 · 05:40";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -493,7 +493,10 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
     a = G.release.a + d * ease;
   }
   const pw = aiming ? aiming.power : (rel > 0 ? .55 : 0);
-  ctx.restore();                                   // back to world space, body transform dropped
+  // NO ctx.restore() HERE. When the arm was drawn after the body it had to drop the body's
+  // transform first; now it is drawn before the body's save(), so a restore at this point pops the
+  // RENDERER's state instead — which threw the whole HUD into the wrong coordinate space for two
+  // builds (r34, r35) while every crop of the player still looked perfect.
   // the shoulder follows the flinch, so the arm stays attached to a body that moved. It is the
   // LEFT shoulder: the release point sits above and just left of his head, and an arm drawn from
   // the right shoulder crosses the head to reach it
@@ -506,6 +509,10 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // keep their length and the elbow bends to reach. Before this the "elbow" was a midpoint pushed
   // sideways, so the limb grew 7.6 px (17% of a 45 px arm) through the follow-through — an arm that
   // changes length reads as reaching, not throwing.
+  // HEADROOM: max reach is L1+L2 = 50.40 px. The longest shoulder-to-hand distance any pose has
+  // asked for is 47.44 (the flinch), so 2.96 px are spare. A pose that needs more than 50.40 will
+  // clamp silently — the hand will sit short of Art.ORIGIN and nothing will warn. If that happens,
+  // lengthen the bones here rather than removing the clamp.
   const L1 = 28 * s, L2 = 32 * s;                  // upper arm, forearm
   const dx = hx - shx, dy = hy - shy;
   const d0 = Math.max(.001, Math.hypot(dx, dy));
@@ -564,6 +571,10 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // ear
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, 15.5, -82 + duck, 4); ctx.fill(); ctx.stroke();
+  // the body's save() is opened at line ~363 and must be closed HERE: the arm is drawn before it
+  // now, so this is the only restore in the function. Leaving it out left the player's transform
+  // on the context and the whole HUD was drawn at 0.84 scale around him, off the screen.
+  ctx.restore();
 };
 
 // ---------- items ----------
