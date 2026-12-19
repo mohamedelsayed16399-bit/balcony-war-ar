@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r80 · 14:12";
+const BUILD = "r81 · 14:22";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1314,10 +1314,16 @@ function throwItem(type, vx, vy, from) {
   return p;
 }
 
+// THE COOLDOWN IS PART OF «سرعة الرمية». Measured: power level 0 and power level 6 were 40.2 and 41.1 DPS
+// — 2% apart — because the card sold projectile speed while the throw rate was pinned to the item's own cd,
+// so three of the six levels bought nothing a player can feel. A faster arm throws again sooner: the same
+// multiplier now shortens the gap between throws, and the card's name is finally true.
+function throwCooldown(it) { return it.cd / playerSpeedMul(); }
+
 function playerThrow(vx, vy) {
   const type = G.sel;
   if (G.ammo[type] <= 0 || G.cd[type] > 0 || G.mode !== 'play') return false;
-  G.ammo[type]--; G.cd[type] = ITEMS[type].cd; G.throws++;
+  G.ammo[type]--; G.cd[type] = throwCooldown(ITEMS[type]); G.throws++;
   throwItem(type, vx, vy, 'you');
   AudioKit.sfx('throw');
   // THE EMPTY CARD IS NOT A CHOICE. Throwing your last tomato used to leave an empty item selected, so
@@ -1587,7 +1593,7 @@ function updateFx(dt) {
 // ---------------- upgrades ----------------
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'سرعة الرمية', short: 'سرعة', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+  { key: 'power', name: 'معدل الرمي', short: 'معدل', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' رميات في الثانية', max: 6, cost: l => 40 + l * 35,
     now: () => isoNum('+' + Math.round((playerSpeedMul() - 1) * 100) + '%'),
     next: () => isoNum('+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%') },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
@@ -2220,7 +2226,7 @@ function drawHUD(ctx) {
     text(ctx, isoNum('×' + ammo), x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right', '700', !on);
     if (G.cd[k] > 0) {
       ctx.fillStyle = 'rgba(0,0,0,.45)';
-      const frac = G.cd[k] / it.cd;
+      const frac = G.cd[k] / throwCooldown(it);   // the bar shows the wait the player actually has
       rr(ctx, x, y, bw, bh * frac, 10); ctx.fill();
     }
   });
@@ -2947,7 +2953,10 @@ const BOT = {
     const item = this.chooseItem();
     if (!item) return;
     if (G.cd[item] > 0) return;
-    if (G.shots.some(p => p.from === 'you' && p.life < .5)) return;
+    // THE BOT WAITS A COOLDOWN, NOT HALF A SECOND. A human can throw again as soon as the item's cd is
+    // up, even with the last one still in the air; the old fixed .5 s made the bot rate-limited by a
+    // constant, so nothing that shortens the real cooldown could ever show up in a measurement.
+    if (G.shots.some(p => p.from === 'you' && p.life < throwCooldown(ITEMS[item]))) return;
     const target = this.pickTarget();
     if (!target) return;
     // A PLAYER DIALS THE STRENGTH WITH THE DRAG. The bot used to throw at full speed every time,
