@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r27 · 05:04";
+const BUILD = "r28 · 05:07";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1590,14 +1590,12 @@ function drawEnemy(ctx, e) {
   if (e.flash > 0) {
     // the shove is already on the canvas stack (drawEnemy applied it above), so the wash
     // is drawn in sprite space: applying it twice would slide the blob off the body
-    const fc = FACE[e.type];
     ctx.save();
+    // the wash hugs the body: wider than the character it stops being «he is flashing»
+    // and starts being a halo floating behind him
     ctx.globalAlpha = Math.min(.50, e.flash * 2.8);
     ctx.fillStyle = '#fff3d0';
-    ctx.beginPath();
-    ellPath(ctx, e.x, e.y - 52 * e.s, 22 * e.s, 44 * e.s);
-    if (e.face > 0 && fc) ellPath(ctx, e.x, e.y + fc.y * e.s, (fc.dx + fc.r * 2.5) * e.s, fc.r * 3.0 * e.s);
-    ctx.fill(e.face > 0 ? 'evenodd' : 'nonzero');
+    ell(ctx, e.x, e.y - 46 * e.s, 14 * e.s, 32 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
     ctx.restore();
   }
