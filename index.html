@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r84 · 14:54";
+const BUILD = "r88 · 15:05";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1598,7 +1598,11 @@ const UPGRADES = [
     next: () => isoNum('+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%') },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
   // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
-  { key: 'ammo', name: 'ذخيرة أكبر', short: 'ذخيرة', desc: isoNum('+' + pc(UP_GAIN.ammo) + '%') + ' ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+  // ONE NUMBER PER UPGRADE. The description said «+18% ذخيرة لكل موجة» because it printed the raw
+  // multiplier, while the «بعدها» line under it printed the real total after rounding each item up —
+  // +19%. The same row promised 18 and 19 at the same time. The description now asks the same function
+  // the value line asks, so a row cannot disagree with itself.
+  { key: 'ammo', name: 'ذخيرة أكبر', short: 'ذخيرة', desc: isoNum('+' + Math.round((totalAmmoAt(1) / totalAmmoAt(0) - 1) * 100) + '%') + ' ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
     now: () => isoNum('+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%'),
     next: () => isoNum('+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%') },
   { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: isoNum('+' + UP_GAIN.hp) + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
