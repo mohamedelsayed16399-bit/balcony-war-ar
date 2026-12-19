@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r15 · 04:05";
+const BUILD = "r16 · 04:07";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -444,16 +444,21 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     ctx.fillStyle = COL.leaf;
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; ell(ctx, Math.cos(a) * 4, Math.sin(a) * 4 - 7, 4, 2, a); ctx.fill(); }
   } else if (type === 'slipper') {
-    // top view: sole + ONE thick strap across the width, with a shadow under it
+    // profile: wedge sole (thick heel, tapered toe) + one strap arching to the toe
     ctx.save();
-    ctx.fillStyle = '#c9803f';
-    rr(ctx, -11.5, -5.5, 23, 11, 5.2); ctx.fill();
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#fff0cf';
-    rr(ctx, .4, -6.3, 5.2, 12.6, 2.4); ctx.fill();
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = 'rgba(74,42,24,.5)';
-    rr(ctx, 5.8, -5.3, 1.5, 10.6, .7); ctx.fill();
+    ctx.fillStyle = '#b9713c';
+    ctx.beginPath();
+    ctx.moveTo(-12.5, .2); ctx.lineTo(-12, 5.8); ctx.lineTo(11.6, 5.8); ctx.lineTo(12.6, 2.6);
+    ctx.quadraticCurveTo(5, .4, -3.5, -.6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#5b3320';
+    ctx.beginPath(); ctx.moveTo(-12, 4.6); ctx.lineTo(11.9, 4.6);
+    ctx.lineTo(11.6, 5.9); ctx.lineTo(-12, 5.9); ctx.closePath(); ctx.fill();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-1.8, 1.6); ctx.quadraticCurveTo(4.6, -8.6, 10.9, 2.6); ctx.stroke();
+    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(-1.8, 1.6); ctx.quadraticCurveTo(4.6, -8.6, 10.9, 2.6); ctx.stroke();
     ctx.restore();
   } else if (type === 'water') {
     ctx.fillStyle = COL.water;
@@ -1234,26 +1239,26 @@ function render() {
       const fade = Math.min(1, G.arrowT / .5);
       const pulse = 1 + .14 * Math.sin(G.t * 9);
       const x0 = Art.ORIGIN.x + Math.cos(a) * 16, y0 = Art.ORIGIN.y + Math.sin(a) * 16;
-      const reach = Math.max(70, nd - 26 * near.s);
+      const reach = Math.max(56, nd - 34 * near.s);
       const x1 = Art.ORIGIN.x + Math.cos(a) * reach * pulse, y1 = Art.ORIGIN.y + Math.sin(a) * reach * pulse;
       ctx.globalAlpha = Math.max(0, fade);
       ctx.lineCap = 'round';
       // dark outline pass, then the mint body, so it reads on the beige wall
       for (const pass of [0, 1]) {
-        ctx.strokeStyle = pass ? '#d8ffe4' : 'rgba(20,10,18,.72)';
-        ctx.lineWidth = pass ? 5.6 * pulse : 10 * pulse;
+        ctx.strokeStyle = pass ? '#ffcf6e' : 'rgba(24,12,20,.82)';
+        ctx.lineWidth = pass ? 3.4 * pulse : 7 * pulse;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       }
-      const hx = x1 + Math.cos(a) * 10, hy = y1 + Math.sin(a) * 10;
+      const hx = x1 + Math.cos(a) * 5, hy = y1 + Math.sin(a) * 5;
       for (const pass of [0, 1]) {
-        const k = pass ? 1 : 1.55;
+        const k = pass ? 1 : 1.5;
         ctx.beginPath();
-        ctx.moveTo(hx + Math.cos(a) * 11 * k * pulse, hy + Math.sin(a) * 11 * k * pulse);
-        ctx.lineTo(hx + Math.cos(a + 2.5) * 10 * k * pulse, hy + Math.sin(a + 2.5) * 10 * k * pulse);
-        ctx.lineTo(hx + Math.cos(a - 2.5) * 10 * k * pulse, hy + Math.sin(a - 2.5) * 10 * k * pulse);
+        ctx.moveTo(hx + Math.cos(a) * 8 * k * pulse, hy + Math.sin(a) * 8 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a + 2.4) * 7 * k * pulse, hy + Math.sin(a + 2.4) * 7 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a - 2.4) * 7 * k * pulse, hy + Math.sin(a - 2.4) * 7 * k * pulse);
         ctx.closePath();
-        if (pass) { ctx.fillStyle = '#d8ffe4'; ctx.fill(); }
-        else { ctx.strokeStyle = 'rgba(20,10,18,.72)'; ctx.lineWidth = 3; ctx.stroke(); }
+        if (pass) { ctx.fillStyle = '#ffcf6e'; ctx.fill(); }
+        else { ctx.strokeStyle = 'rgba(24,12,20,.82)'; ctx.lineWidth = 2.6; ctx.stroke(); }
       }
       ctx.globalAlpha = 1;
     }
