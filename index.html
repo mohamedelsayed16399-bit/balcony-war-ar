@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r69 · 12:47";
+const BUILD = "r70 · 12:55";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2628,6 +2628,15 @@ function onDown(p) {
 function selectItem(i) {
   const k = ITEM_ORDER[i];
   if (!k) return false;
+  // A CARD YOU CANNOT THROW IS NOT A CARD YOU CAN HOLD. After r68 the tray moves you off an empty item by
+  // itself, so the only way back onto one is tapping it — and that used to select it in silence, then
+  // refuse every drag with «خلصت!». The tap now keeps your hand where it is and the tray says why, on the
+  // same pill that already answers «what am I holding».
+  if ((G.ammo[k] || 0) <= 0) {
+    G.swapNote = { text: ITEMS[k].name + ' خلصت', t: 0, life: 1.8 };
+    AudioKit.sfx('ui');
+    return false;
+  }
   G.sel = k; G.tagT = 2.6; AudioKit.sfx('ui');
   return true;
 }
