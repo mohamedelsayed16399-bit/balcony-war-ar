@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r40 · 06:41";
+const BUILD = "r41 · 06:49";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2134,6 +2134,14 @@ function drawUpgrade(ctx) {
 
 function drawLose(ctx) {
   dim(ctx, .72);
+  // A CARD, NOT TEXT ON THE STREET. What is behind the lose screen is whatever the last frame of
+  // the fight looked like — a burst, a flashing enemy, the wave banner still fading — and at 360 a
+  // 14px number laid straight on that is a number you have to squint at. The card is 90% opaque so
+  // the worst background still leaves the score readable, which is the only thing that matters on
+  // the screen where a player decides whether to play again.
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, W / 2 - 148, 166, 296, 140, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,170,150,.20)'; ctx.lineWidth = 1.2; ctx.stroke();
   text(ctx, 'البلكونة وقعت!', W / 2, 190, 28, '#ff8a7a');
   text(ctx, 'وصلت للموجة ' + G.wave, W / 2, 232, 16, '#fff');
   text(ctx, 'نقطك: ' + G.score, W / 2, 258, 14, '#ffd45e');
