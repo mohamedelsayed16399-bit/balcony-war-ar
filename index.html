@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r50 · 09:06";
+const BUILD = "r50 · 09:10";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2119,7 +2119,10 @@ function drawBanner(ctx) {
   const a = k < .18 ? k / .18 : k > .78 ? (1 - k) / .22 : 1;
   ctx.globalAlpha = Math.max(0, a);
   const sc = 1 + (1 - Math.min(1, k * 4)) * .25;
-  ctx.save(); ctx.translate(W / 2, 250); ctx.scale(sc, sc);
+  // HIGH, NOT IN THE MIDDLE. At y=250 the banner sat on the enemies it was introducing: «على الخط:
+  // العم سيد» covered العم سيد's own name tag, so the announcement hid the thing it announced.
+  // At 148 it sits in the empty sky above every balcony, clear of the HUD and of the aim area.
+  ctx.save(); ctx.translate(W / 2, 148); ctx.scale(sc, sc);
   ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, -104, -30, 208, 60, 14); ctx.fill();
   ctx.strokeStyle = 'rgba(255,212,94,.8)'; ctx.lineWidth = 2.4; ctx.stroke();
   text(ctx, b.text, 0, -2, 26, '#ffd45e');
