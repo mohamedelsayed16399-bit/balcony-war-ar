@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r37 · 06:04";
+const BUILD = "r38 · 06:12";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1093,6 +1093,30 @@ function startWave(n) {
 }
 
 function playerSpeedMul() { return 1 + (G.up.power || 0) * .07; }
+
+// THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
+// Speed used to be base * mul * (.38 + .62 * drag), so buying «قوة الرمية» raised the FLOOR as well
+// as the ceiling: at level 6 the slowest possible throw was 42% faster than at level 0, and a near
+// balcony that was reachable last wave stopped being reachable. That is the one upgrade in the game
+// that could make a player worse at the moment they paid for it. Now the drag sets the speed inside
+// a fixed window and the upgrade only raises the top of it:
+//   drag at minimum -> the same speed at every level (near targets always stay available)
+//   drag at maximum -> 1.42x base at level 6, 1.00x base at level 0 (power buys reach, not loss)
+// THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
+// Speed used to be base * mul * (.38 + .62 * drag): the upgrade multiplied the whole mapping, so
+// the floor rose with it — 319 px/s at level 0 against 454 at level 6 — and the closest reachable
+// target moved from 83 px away to 142. A balcony you could hit last wave stopped being hittable,
+// which is the one thing an upgrade must never do.
+// Now the upgrade multiplies only the part of the mapping ABOVE the shortest drag's speed:
+//   level 0, shortest drag -> .4916 * base   (and the whole level-0 mapping is unchanged)
+//   level 6, shortest drag -> .4916 * base   (identical: no purchase can take a shot away)
+//   level 6, full drag     -> 1.213  * base  (power buys reach past the old ceiling, nothing else)
+const DRAG_LO = .18;                       // the shortest useful drag, as updateAim reports it
+const DRAG_FLOOR = .38 + .62 * DRAG_LO;    // .4916 of base at every level
+function throwSpeed(it, power) {
+  const q = clamp((clamp(power, DRAG_LO, 1) - DRAG_LO) / (1 - DRAG_LO), 0, 1);
+  return it.speed * (DRAG_FLOOR + (1 - DRAG_FLOOR) * q * playerSpeedMul());
+}
 function critChance() { return (G.up.crit || 0) * .06; }
 
 // ballistic helper: find launch velocity that lands at target (canvas coords, y down)
@@ -1840,7 +1864,7 @@ function drawShot(ctx, p) {
 
 function drawAimArc(ctx, angle, power, alpha, snapId) {
   const it = ITEMS[G.sel];
-  const speed = it.speed * playerSpeedMul() * (.38 + .62 * power);
+  const speed = throwSpeed(it, power);
   const a = angle;
   let x = Art.ORIGIN.x, y = Art.ORIGIN.y;
   let vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
@@ -2185,7 +2209,7 @@ function updateAim(p) {
 // only lock when the solved path really hits — a green ring always means a hit
 function aimAssist(angle, power) {
   const it = ITEMS[G.sel];
-  const speed = it.speed * playerSpeedMul() * (.38 + .62 * power);
+  const speed = throwSpeed(it, power);
   const g = GRAV * it.grav;
   const hitsWith = (a, e) => {
     let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
@@ -2222,7 +2246,7 @@ function onUp(p) {
   dragging = false;
   if (!G.aiming) return;
   const it = ITEMS[G.sel];
-  const speed = it.speed * playerSpeedMul() * (.38 + .62 * G.aiming.power);
+  const speed = throwSpeed(it, G.aiming.power);
   const a = G.aiming.angle;
   const threw = playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
   if (!threw) {
@@ -2326,12 +2350,11 @@ const BOT = {
     // and full speed is exactly what cannot hit a near balcony: the faster the throw, the flatter
     // it flies, and past a point no angle drops it onto a close target. The bot would fire and
     // miss for sixty seconds and die, and the cause was its own fixed strength, not the game.
-    // It now takes the weakest throw in the player's real range (.38 to 1.0) that lands.
-    const base = ITEMS[item].speed * playerSpeedMul();
+    // It now takes the weakest throw in the player's real drag range (.18 to 1.0) that lands.
     const tx = target.x, ty = target.y - 52 * target.s;
     let pick = null;
-    for (let k = .38; k <= 1.001; k += .06) {
-      const s = base * k;
+    for (let p = .18; p <= 1.001; p += .05) {
+      const s = throwSpeed(ITEMS[item], p);
       const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, tx, ty, s);
       if (!sol) continue;
       if (!pick || sol.err < pick.err) pick = { a: sol.a, err: sol.err, speed: s };
@@ -2403,11 +2426,11 @@ function simulate(opts) {
 
 // helpers for screenshots / manual demos
 window.__BW = {
-  G, View, simulate, ITEMS, ENEMIES, waveDef, UPGRADES, buyUpgrade,
+  G, View, simulate, ITEMS, ENEMIES, waveDef, UPGRADES, buyUpgrade, throwSpeed, playerSpeedMul,
   start(wave, kind) { G.up = { power: 0, ammo: 0, hp: 0, crit: 0 }; resetRun(kind || 'camp', wave || 1); },
   tick(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) update(STEP); },
   advance(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) { if (G.mode === 'play') BOT.step(); update(STEP); } },
-  aimAt(x, y) { const dx = x - Art.ORIGIN.x, dy = y - Art.ORIGIN.y; G.aiming = { angle: Math.atan2(dy, dx), power: clamp(Math.hypot(dx, dy) / 150, .2, 1) }; },
+  aimAt(x, y) { const dx = x - Art.ORIGIN.x, dy = y - Art.ORIGIN.y; G.aiming = { angle: Math.atan2(dy, dx), power: clamp(Math.hypot(dx, dy) / 150, .18, 1) }; },
   state() { return { mode: G.mode, wave: G.wave, hp: G.hp, enemies: G.enemies.map(e => ({ name: e.short, hp: Math.round(e.hp), alive: e.alive })), shots: G.shots.length, throws: G.throws, hits: G.hits }; },
   menu() { G.mode = 'menu'; G.buttons = []; },
   setMode(m) { G.mode = m; }
