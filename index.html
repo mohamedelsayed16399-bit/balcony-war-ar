@@ -869,7 +869,7 @@ Art.balconyFront = (ctx, b) => {
   ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(b.x0, b.y - 31); ctx.lineTo(b.x1, b.y - 31); ctx.stroke();
   ctx.strokeStyle = '#6b4630'; ctx.lineWidth = 2.6;
-  for (let x = b.x0 + 5; x < b.x1; x += 10) { ctx.beginPath(); ctx.moveTo(x, b.y - 30); ctx.lineTo(x, b.y); ctx.stroke(); }
+  ctx.beginPath(); for (let x = b.x0 + 5; x < b.x1; x += 10) { ctx.moveTo(x, b.y - 30); ctx.lineTo(x, b.y); } ctx.stroke();
   ctx.strokeStyle = '#7d5136'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(b.x0, b.y - 16); ctx.lineTo(b.x1, b.y - 16); ctx.stroke();
 };
@@ -1007,7 +1007,2737 @@ Art.yourRail = (ctx) => {
   ctx.strokeStyle = COL.railHi; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(202, 474); ctx.lineTo(378, 474); ctx.stroke();
   ctx.strokeStyle = COL.rail; ctx.lineWidth = 3.4;
-  for (let i = 206; i < 376; i += 12) { ctx.beginPath(); ctx.moveTo(i, 476); ctx.lineTo(i, 516); ctx.stroke(); }
+  ctx.beginPath(); for (let i = 206; i < 376; i += 12) { ctx.moveTo(i, 476); ctx.lineTo(i, 516); } ctx.stroke();
+  ctx.strokeStyle = COL.railHi; ctx.lineWidth = 4.5;
+  ctx.beginPath(); ctx.moveTo(200, 516); ctx.lineTo(380, 516); ctx.stroke();
+  // towel on the rail
+  ctx.fillStyle = '#4fb0c6'; rr(ctx, 288, 470, 36, 22, 3); ctx.fill();
+  ctx.fillStyle = '#3b93a8'; rr(ctx, 288, 486, 36, 6, 3); ctx.fill();
+};
+
+'use strict';
+// ================= حرب البلكونات — world / physics / waves =================
+const GRAV = 820;
+
+const ITEMS = {
+  tomato: { name: 'طماطم', dmg: 28, r: 9, speed: 650, grav: 1, ammo: 9, cd: .40, splash: 0, icon: 'tomato' },
+  slipper: { name: 'شبشب', dmg: 20, r: 9, speed: 900, grav: .82, ammo: 7, cd: .30, splash: 0, bounce: 1 },
+  water: { name: 'ميّة', dmg: 16, r: 11, speed: 540, grav: 1.25, ammo: 5, cd: .85, splash: 48, splashDmg: 16, wet: 2.6 },
+  egg: { name: 'بيضة', dmg: 12, r: 8, speed: 720, grav: .95, ammo: 6, cd: .34, splash: 0, stun: 1.7 }
+};
+const ITEM_ORDER = ['tomato', 'slipper', 'water', 'egg'];
+// WHAT EACH ITEM IS FOR, read off the item's own numbers rather than written beside them: a tag
+// that says «بترش» on something with no splash is the r45 bug in words. Order matters — the first
+// property that is set wins, and the fallback only claims «أعلى ضرر» for the item that has it.
+const itemTag = it => (it.splash ? 'بترش على اللي حواليه'
+  : it.stun ? 'بتوقّف اللي تيجي فيه'
+  : it.bounce ? 'بتتهزّ وبتكمل'
+  : it.dmg === Math.max(...ITEM_ORDER.map(k => ITEMS[k].dmg)) ? 'أعلى ضرر' : 'الأساسي')
+  // AND HOW MUCH IT COSTS THEM. The tag said what an item does and never what it is worth, so
+  // «أعلى ضرر» was a claim with no number behind it. Same row as the fight reads.
+  + ' · ' + it.dmg;
+
+const ENEMIES = {
+  kid: { name: 'الواد بتاع الدكان', hp: 48, dmg: 5, item: 'can', interval: 2.15, spread: .06, short: 'الواد' },
+  sayed: { name: 'العم سيد البواب', hp: 62, dmg: 6, item: 'keys', interval: 2.5, spread: .055, short: 'العم سيد' },
+  umm: { name: 'أم فاطمة', hp: 80, dmg: 8, item: 'pin', interval: 3.1, spread: .05, short: 'أم فاطمة' },
+  boss: { name: 'الأسطى شعبان', hp: 135, dmg: 11, item: 'melon', interval: 3.6, spread: .045, short: 'الأسطى' }
+};
+const ENEMY_DRAW = { kid: 'shopKid', sayed: 'sayed', umm: 'ummFatma', boss: 'boss' };
+
+// wave composition: {type, slot}
+function waveDef(n, mode) {
+  const list = [];
+  const add = (t, s) => list.push({ type: t, slot: s });
+  if (mode === 'challenge') {
+    const count = Math.min(3, 1 + Math.floor((n - 1) / 2));
+    const pool = n < 3 ? ['kid'] : n < 5 ? ['kid', 'sayed'] : n < 7 ? ['kid', 'sayed', 'umm'] : ['sayed', 'umm', 'boss'];
+    for (let i = 0; i < count; i++) add(pool[(i + n) % pool.length], i);
+    if (n % 4 === 0) add('boss', 1);
+    return list;
+  }
+  switch (n) {
+    case 1: add('kid', 1); break;
+    case 2: add('kid', 2); add('sayed', 1); break;
+    case 3: add('sayed', 2); add('kid', 0); add('kid', 1); break;
+    case 4: add('umm', 1); add('sayed', 0); add('kid', 2); break;
+    case 5: add('umm', 0); add('boss', 1); add('kid', 2); break;
+    default: {
+      const count = Math.min(3, 2 + Math.floor((n - 5) / 3));
+      const pool = ['kid', 'sayed', 'umm'];
+      for (let i = 0; i < count; i++) add(pool[(i + n) % 3], i % 3);
+      if (n % 3 === 0) add('boss', (n % 3));
+      break;
+    }
+  }
+  return list;
+}
+function waveHpScale(n) { return 1 + Math.max(0, n - 1) * .07; }
+
+const G = {
+  mode: 'menu', wave: 1, modeKind: 'camp',
+  hp: 120, maxHp: 120, coins: 0, score: 0, t: 0,
+  enemies: [], shots: [], parts: [], texts: [], shake: 0, flash: 0,
+  sel: 'tomato', ammo: {}, cd: {}, up: { power: 0, ammo: 0, hp: 0, crit: 0 },
+  hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null, tagT: 0,
+  hitFlash: 0, hurtT: 0, hurtDir: 1, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0, sparks: []
+};
+
+function resetRun(kind, wave) {
+  G.modeKind = kind || 'camp';
+  G.wave = wave || 1;
+  G.up = Store.data.up || { power: 0, ammo: 0, hp: 0, crit: 0 };
+  // THE CARRIED LEVELS ARE WORTH WHAT THE CARD SAYS. This line still had its own 22 per level
+  // after r45 moved the purchase to UP_GAIN.hp (20): buy a level and the card gave you +20, come
+  // back and resetRun gave you +22. A returning player's balcony was longer than the shop promised,
+  // which is the harmless direction to be wrong in and still the wrong direction to be wrong in.
+  G.maxHp = maxHpAt(G.up.hp || 0);
+  G.hp = G.maxHp;
+  G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
+  G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.hurtT = 0; G.flyers = [];
+  G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
+  // EVERYTHING THAT BELONGS TO THE RUN THAT JUST ENDED GOES WITH IT. The streak was never cleared,
+  // so a player who lost on a streak started the next run with «سلسلة ×3» already on the HUD before
+  // throwing anything, and a drag that was live when the wave ended came back as a held aim and a
+  // leftover shake. Cleared here, in the one place a run begins.
+  G.combo = 0; G.lastHit = -9; G.shake = 0; G.flash = 0; G.hitFlash = 0; G.slowmo = 0;
+  resetInputState();
+  startWave(G.wave);
+}
+
+function menuCast() {
+  G.mode = 'menu';
+  G.buttons = [];
+  G.enemies = [];
+  [['umm', 0], ['sayed', 1]].forEach(([type, slot]) => {
+    const base = ENEMIES[type], sl = Art.SLOTS[slot];
+    G.enemies.push({ id: 'm' + slot, type, name: base.name, short: base.short, x: sl.x, y: sl.y, s: sl.s, hp: base.hp, maxHp: base.hp, dmg: 0, item: base.item, interval: 99, spread: .04, t: rand(2), wind: 0, cd: 999, stun: 0, wet: 0, alive: true, koT: 0, flash: 0, hitT: 0, face: 0, wob: rand(1) });
+  });
+}
+
+function startWave(n) {
+  G.wave = n;
+  G.enemies = [];
+  G.shots = []; G.parts = []; G.sparks = [];
+  G.waveTime = 0; G.over = false;
+  const def = waveDef(n, G.modeKind);
+  const scale = waveHpScale(n);
+  def.forEach((d, i) => {
+    const base = ENEMIES[d.type];
+    const slot = Art.SLOTS[d.slot];
+    const e = {
+      id: 'e' + i, type: d.type, name: base.name, short: base.short,
+      x: slot.x, y: slot.y, s: slot.s * (d.type === 'boss' ? 1.06 : 1),
+      hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
+      dmg: base.dmg, item: base.item, interval: base.interval * (1 + Math.max(0, n - 5) * .01),
+      spread: base.spread, t: rand(2), wind: 0, cd: 1.5 + i * .65, stun: 0, wet: 0,
+      alive: true, koT: 0, flash: 0, hitT: 0, face: 0, wob: rand(1)
+    };
+    G.enemies.push(e);
+  });
+  const ammoBonus = ammoBonusAt(G.up.ammo || 0);
+  G.maxAmmo = {};
+  ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
+  G.throws = 0; G.hits = 0; G.regen = 0;
+  G.tagT = 2.6;   // say what the item in your hand is for, every wave
+  G.arrowT = 1.8;
+  G.mode = 'play';
+  G.banner = { text: 'الموجة ' + n, sub: waveSubtitle(n), t: 0, life: 1.5 };
+}
+
+// WHO IS NEW THIS WAVE, read off the wave table instead of written beside it. Wave 2 brings العم سيد,
+// wave 4 أم فاطمة, wave 5 الأسطى — and a player met each of them with no idea they were meeting
+// anyone: the banner said «الموجة 4» and a stranger was already on the balcony. The subtitle names
+// the newcomer, and on a wave with nobody new it falls back to what the mode is about.
+function waveSubtitleFor(t) { return 'على الخط: ' + ENEMIES[t].short + ' · بتوجع ' + ENEMIES[t].dmg; }
+function waveSubtitle(n) {
+  const seen = new Set();
+  for (let k = 1; k < n; k++) waveDef(k, G.modeKind).forEach(d => seen.add(d.type));
+  const fresh = [];
+  waveDef(n, G.modeKind).forEach(d => { if (!seen.has(d.type) && fresh.indexOf(d.type) < 0) fresh.push(d.type); });
+  // NAME IT AND PRICE IT. «على الخط: أم فاطمة» told a player who had just arrived and nothing about
+  // what meeting her costs. The second half comes from the same ENEMIES row the fight uses (dmg),
+  // so the number on the banner cannot drift from the number the throw takes off you.
+  if (fresh.length === 1) return waveSubtitleFor(fresh[0]);
+  if (fresh.length) return 'على الخط: ' + fresh.map(t => ENEMIES[t].short).join(' و');
+  return G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '';
+}
+
+// ONE NUMBER PER UPGRADE. The shop card prints these, and the code that applies the upgrade reads
+// the same constants, so a card can never promise something the purchase does not do. The card used
+// to hand-write «+20 صحة» while the code added 22, and «+7%» while the visible gain was 3.6% of it.
+const UP_GAIN = { power: .07, ammo: .18, hp: 20, crit: .06 };
+const BASE_HP = 120;   // the balcony you start with, before any «صحة البلكونة» level
+// ONE EFFECT, READ AT ANY LEVEL. The shop prints what you have and what you would have after
+// paying, so the effect has to be askable at a level that is not the current one. Writing the
+// "next" number as a second formula beside `now` is the r44 bug with a different date on it.
+function playerSpeedMul(lvl) { return 1 + (lvl === undefined ? (G.up.power || 0) : lvl) * UP_GAIN.power; }
+function hpBonusAt(lvl) { return lvl * UP_GAIN.hp; }
+function maxHpAt(lvl) { return BASE_HP + hpBonusAt(lvl); }
+function ammoBonusAt(lvl) { return 1 + lvl * UP_GAIN.ammo; }
+function totalAmmoAt(lvl) { return ITEM_ORDER.reduce((a, k) => a + Math.round(ITEMS[k].ammo * ammoBonusAt(lvl)), 0); }
+
+// THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
+// Speed used to be base * mul * (.38 + .62 * drag), so buying «قوة الرمية» raised the FLOOR as well
+// as the ceiling: at level 6 the slowest possible throw was 42% faster than at level 0, and a near
+// balcony that was reachable last wave stopped being reachable. That is the one upgrade in the game
+// that could make a player worse at the moment they paid for it. Now the drag sets the speed inside
+// a fixed window and the upgrade only raises the top of it:
+//   drag at minimum -> the same speed at every level (near targets always stay available)
+//   drag at maximum -> 1.42x base at level 6, 1.00x base at level 0 (power buys reach, not loss)
+// THE SHORTEST DRAG THROWS AT THE SAME SPEED AT EVERY UPGRADE LEVEL.
+// Speed used to be base * mul * (.38 + .62 * drag): the upgrade multiplied the whole mapping, so
+// the floor rose with it — 319 px/s at level 0 against 454 at level 6 — and the closest reachable
+// target moved from 83 px away to 142. A balcony you could hit last wave stopped being hittable,
+// which is the one thing an upgrade must never do.
+// Now the upgrade multiplies only the part of the mapping ABOVE the shortest drag's speed:
+//   level 0, shortest drag -> .4916 * base   (and the whole level-0 mapping is unchanged)
+//   level 6, shortest drag -> .4916 * base   (identical: no purchase can take a shot away)
+//   level 6, full drag     -> 1.213  * base  (power buys reach past the old ceiling, nothing else)
+const DRAG_LO = .18;                       // the shortest useful drag, as updateAim reports it
+const DRAG_FLOOR = .38 + .62 * DRAG_LO;    // .4916 of base at every level
+function throwSpeed(it, power) {
+  const q = clamp((clamp(power, DRAG_LO, 1) - DRAG_LO) / (1 - DRAG_LO), 0, 1);
+  // The card promises «+7% سرعة» per level, and that promise is about the hardest throw a player
+  // can make, so the multiplier is mapped onto the range ABOVE the floor instead of multiplied
+  // across the whole of it. Full drag comes out at exactly playerSpeedMul(); the floor stays at
+  // DRAG_FLOOR at every level. Before this the card promised 7% and the throw got 3.6%, because
+  // the multiplier only ever touched the 50.8% of the range above the floor.
+  const m = 1 + (playerSpeedMul() - 1) / (1 - DRAG_FLOOR);
+  return it.speed * (DRAG_FLOOR + (1 - DRAG_FLOOR) * q * m);
+}
+function critChance(lvl) { return (lvl === undefined ? (G.up.crit || 0) : lvl) * UP_GAIN.crit; }
+
+// ballistic helper: find launch velocity that lands at target (canvas coords, y down)
+function solveShot(x0, y0, x1, y1, speed) {
+  const g = GRAV;
+  let best = null, bestErr = 1e9;
+  for (let i = 0; i <= 160; i++) {
+    const a = -Math.PI * .5 - Math.PI * .46 + (i / 160) * Math.PI * .92; // sweep up-left/up-right
+    const vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+    let px = x0, py = y0, pvx = vx, pvy = vy, tt = 0;
+    let prevX = px, prevY = py;
+    for (let s = 0; s < 240; s++) {
+      const dt = .016;
+      prevX = px; prevY = py;
+      pvy += g * dt; px += pvx * dt; py += pvy * dt; tt += dt;
+      if ((prevX - x1) * (px - x1) <= 0) { // crossed target x
+        const k = Math.abs(px - prevX) < 1e-6 ? 0 : (x1 - prevX) / (px - prevX);
+        const yy = prevY + (py - prevY) * k;
+        const err = Math.abs(yy - y1);
+        if (err < bestErr) { bestErr = err; best = { vx, vy, a, err }; }
+        break;
+      }
+      if (py > H + 80 || px < -120 || px > W + 120) break;
+    }
+  }
+  return best;
+}
+
+// ---------------- projectiles ----------------
+function throwItem(type, vx, vy, from) {
+  const it = ITEMS[type];
+  const p = {
+    type, x: from === 'you' ? Art.ORIGIN.x : 0, y: from === 'you' ? Art.ORIGIN.y : 0, vx, vy,
+    r: it.r, dmg: it.dmg, grav: GRAV * it.grav, from,
+    rot: 0, vr: rand(9, -9), splash: it.splash || 0, splashDmg: it.splashDmg || 0,
+    stun: it.stun || 0, wet: it.wet || 0, bounce: it.bounce || 0, dead: false, life: 0, trail: []
+  };
+  G.shots.push(p);
+  return p;
+}
+
+function playerThrow(vx, vy) {
+  const type = G.sel;
+  if (G.ammo[type] <= 0 || G.cd[type] > 0 || G.mode !== 'play') return false;
+  G.ammo[type]--; G.cd[type] = ITEMS[type].cd; G.throws++;
+  throwItem(type, vx, vy, 'you');
+  AudioKit.sfx('throw');
+  return true;
+}
+
+function enemyThrow(e) {
+  const target = { x: Art.YOU.x - 20 + rand(44, -44), y: Art.YOU.y - 30 + rand(34, -34) };
+  const speed = 430 + G.wave * 6;
+  const sol = solveShot(e.x, e.y - 58 * e.s, target.x, target.y, speed);
+  const sp = e.spread;
+  const ang = sol ? sol.a + rand(sp, -sp) : -0.6;
+  const v = sol ? speed : speed;
+  const p = {
+    type: e.item, x: e.x, y: e.y - 58 * e.s, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v,
+    r: 10, dmg: e.dmg, grav: GRAV, from: 'them', rot: 0, vr: rand(8, -8),
+    splash: 0, stun: 0, wet: 0, bounce: 0, dead: false, life: 0, trail: []
+  };
+  G.shots.push(p);
+  AudioKit.sfx('throw');
+}
+
+// ---------------- particles & texts ----------------
+function burst(x, y, color, n = 10, spd = 170, size = 3) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(TAU), v = rand(spd, spd * .25);
+    G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, r: rand(size * 1.6, size * .6), color, life: rand(.9, .45), t: 0, g: 620 });
+  }
+}
+// WHERE A POP STARTS. Just above the enemy's head, not 100px above it: enemies stand about 120px
+// apart on the balconies, so a pop at -108 was landing on the neighbour above — the combo word for
+// أم فاطمة appeared over العم سيد's face. Everything pops from one anchor and the stack lifts up.
+const POP_ANCHOR = 78;
+function popText(x, y, str, color = '#fff', size = 16, bg = false) {
+  // TWO MESSAGES ON ONE SPOT ARE ONE SMEAR. A crit pops «قاضية!» and its number a few pixels apart,
+  // then the combo word lands on the same enemy again — at 360 they merged into an unreadable blob
+  // sitting on the enemy's own health bar. A new pop that lands near a live one is lifted above it.
+  for (let guard = 0; guard < 4; guard++) {
+    let hit = false;
+    for (const t of G.texts) {
+      if (t.t > .35) continue;
+      if (Math.abs(t.x - x) < 46 && Math.abs(t.y - y) < 30) { y = t.y - (t.size * 1.1 + 12); hit = true; break; }
+    }
+    if (!hit) break;
+  }
+  G.texts.push({ x, y, str, color, size, bg, t: 0, life: 1.1 });
+}
+
+// ---------------- damage ----------------
+function hitEnemy(e, p) {
+  const crit = R() < critChance();
+  let dmg = p.dmg * (crit ? 2 : 1);
+  e.hp -= dmg; e.flash = .18; e.hitT = .18;
+  // أم فاطمة's tell is a gesture, not an expression: a shape takes longer to notice than a face,
+  // and her hand has to still be up when the burst has gone
+  e.face = e.type === 'umm' ? .40 : .26;
+  e.recoil = 1; e.recoilDir = p.vx > 0 ? 1 : -1;
+  // the freeze scales with the blow: heavier item, or a crit, holds the frame longer
+  G.hitStop = Math.max(G.hitStop, clamp(.035 + dmg * .0016, .045, .11));
+  G.shake = Math.max(G.shake, crit ? 11 : 6.5);
+  // impact spark: bright ring + spokes at the contact point, sized by the damage
+  const kx = (p.vx > 0 ? 1 : -1) * 13 * e.s;
+  const bx2 = e.x + kx, by2 = e.y - 52 * e.s;
+  G.sparks.push({ x: bx2, y: by2, t: 0, life: .16 + Math.min(.10, dmg * .0018), size: 9 + Math.min(12, dmg * .30), col: crit ? '#fff3c4' : '#fffaf0', ring: crit ? 4.4 : 3.4 });
+  // debug: hold the exact impact frame so it can be photographed from the live page
+  if (window.__POH) G.hitStop = 1e3;
+  if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - POP_ANCHOR * e.s, 'بيضة على وشه!', '#fff6c9', 13, true); }
+  if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
+  G.hits++;
+  popText(e.x + rand(9, -9), e.y - POP_ANCHOR * e.s, String(Math.round(dmg)), crit ? '#ffd45e' : '#fff8e6', crit ? 19 : 14);
+  if (G.t - G.lastHit < 2.6) G.combo++; else G.combo = 1;
+  G.lastHit = G.t;
+  if (G.combo === 3 || G.combo === 5 || G.combo === 8) popText(e.x, e.y - POP_ANCHOR * e.s, 'تمام! ×' + G.combo, '#8fe0a0', 17, true);
+  burst(p.x, p.y, p.type === 'tomato' ? '#e33b2e' : p.type === 'water' ? '#63c9f0' : p.type === 'egg' ? '#fdf6e6' : '#2f7fd4', 12, 200, 3.4);
+  if (crit) popText(e.x, e.y - POP_ANCHOR * e.s, 'قاضية!', '#ffd45e', 18, true);
+  G.score += Math.round(dmg);
+  if (e.hp <= 0 && e.alive) {
+    e.alive = false; e.koT = 0;
+    G.score += 40 + G.wave * 6;
+    G.coins += 2;
+    for (let i = 0; i < 3; i++) G.flyers.push({ x: e.x + rand(10, -10), y: e.y - 50, t: -i * .12 });
+    popText(e.x, e.y - POP_ANCHOR * e.s, 'راح فيها!', '#ffd45e', 20, true);
+    burst(e.x, e.y - 40, '#ffd45e', 14, 210, 3);
+    G.shake = Math.max(G.shake, 9);
+    // sound last: game state is already written, so an audio failure can never undo it
+    AudioKit.sfx('ko');
+  } else {
+    AudioKit.sfx(p.type === 'egg' ? 'egg' : 'splat');
+  }
+}
+
+function hurtPlayer(p) {
+  const dmg = p.dmg;
+  G.hp -= dmg; G.shake = Math.max(G.shake, 8); G.hitFlash = .25;
+  G.hitStop = Math.max(G.hitStop, .05); G.damage = Math.min(3, G.damage + (dmg > 8 ? 1 : 0.5)); G.hpPulse = 1;
+  // he flinches too: the screen flashing is the camera reacting, not the man
+  G.hurtT = .30; G.hurtDir = p.x < Art.YOU.x ? 1 : -1;
+  burst(p.x, p.y, '#ffb3a0', 10, 160, 3);
+  G.sparks.push({ x: p.x, y: p.y, t: 0, life: .18, size: 10, col: '#ffb3a0', ring: 3.4 });
+  popText(Art.YOU.x - 30, Art.YOU.y - 96, '-' + dmg, '#ff6b52', 16);
+  const dead = G.hp <= 0 && !G.over;
+  if (dead) { G.hp = 0; G.over = true; G.mode = 'lose'; }
+  // audio last: state is already settled before any sound is attempted
+  AudioKit.sfx('hurt');
+  if (dead) AudioKit.sfx('lose');
+}
+
+// ---------------- update ----------------
+function update(dt) {
+  applyInput();          // read the input channel before the step, like any other input
+  G.t += dt;
+  if (G.arrowT > 0) G.arrowT = Math.max(0, G.arrowT - dt);
+  if (G.mode !== 'play') { updateFx(dt); return; }
+  G.waveTime += dt;
+  // cooldowns
+  ITEM_ORDER.forEach(k => { if (G.cd[k] > 0) G.cd[k] = Math.max(0, G.cd[k] - dt); });
+  // slow ammo trickle so a wave can never stall for lack of ammo
+  G.regen = (G.regen || 0) + dt;
+  if (G.regen > 2.6) {
+    G.regen = 0;
+    for (const k of ITEM_ORDER) { if ((G.ammo[k] || 0) < (G.maxAmmo[k] || 0)) { G.ammo[k]++; break; } }
+  }
+
+  // enemies
+  for (const e of G.enemies) {
+    e.t += dt; e.wob += dt;
+    if (!e.alive) { e.koT += dt; continue; }
+    if (e.flash > 0) e.flash -= dt;
+    if (e.hitT > 0) e.hitT -= dt;
+    if (e.face > 0) e.face -= dt;
+    if (e.stun > 0) { e.stun -= dt; continue; }
+    if (e.wet > 0) e.wet -= dt;
+    e.cd -= dt * (e.wet > 0 ? .55 : 1);
+    if (e.cd <= 0) {
+      e.wind = .42;
+      e.cd = e.interval + rand(.35, -.1);
+    }
+    if (e.wind > 0) {
+      e.wind -= dt;
+      if (e.wind <= 0) enemyThrow(e);
+    }
+  }
+
+  // projectiles
+  for (const p of G.shots) {
+    if (p.dead) continue;
+    p.life += dt;
+    p.vy += p.grav * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.rot += p.vr * dt;
+    if (p.life > .02) { p.trail.push({ x: p.x, y: p.y, t: 0 }); if (p.trail.length > 6) p.trail.shift(); }
+
+    if (p.from === 'you') {
+      for (const e of G.enemies) {
+        if (!e.alive) continue;
+        const cx = e.x, cy = e.y - 52 * e.s, rr2 = 28 * e.s;
+        if (dist(p.x, p.y, cx, cy) < rr2 + p.r) {
+          p.hit = true;
+          hitEnemy(e, p);
+          if (p.splash) {
+            burst(p.x, p.y, '#63c9f0', 18, 240, 4);
+            for (const o of G.enemies) if (o.alive && o !== e && dist(o.x, o.y - 52 * o.s, p.x, p.y) < p.splash) { o.hp -= p.splashDmg; o.flash = .16; o.wet = 2.4; if (o.hp <= 0) { o.alive = false; o.koT = 0; G.score += 40; AudioKit.sfx('ko'); } }
+          }
+          p.dead = true; break;
+        }
+      }
+      // bounce off right wall (slipper)
+      if (!p.dead && p.bounce && p.x > W - 4 && p.vx > 0) { p.vx *= -.55; p.bounce--; AudioKit.sfx('bounce'); }
+      if (!p.dead && p.y > 520 && p.x < 250) { p.dead = true; burst(p.x, Math.min(p.y, 520), '#c8b79c', 10, 130, 3); popText(p.x, Math.min(p.y, 516) - 18, 'بعيد', '#fff2e8', 15, true); }
+    } else {
+      if (p.x > 248 && p.y > 404) { hurtPlayer(p); p.dead = true; burst(p.x, p.y, '#ff9f8a', 12, 170, 3); }
+      else if (p.y > 560 || p.x > W + 40 || p.x < -60) { p.dead = true; burst(p.x, Math.min(p.y, 555), '#777', 5, 80, 2); }
+    }
+    if (p.x < -60 || p.x > W + 60 || p.y > H + 60) p.dead = true;
+    if (p.from === 'you' && p.dead && !p.hit && !p.said) {
+      p.said = true;
+      let mx = clamp(p.x, 34, W - 34), my = clamp(p.y, 70, 500);
+      // keep the miss word away from the player's own «أنت» tag
+      if (Math.hypot(mx - Art.YOU.x, my - (Art.YOU.y - 84)) < 82) { mx = Math.max(46, mx - 84); my = Math.min(500, my + 46); }
+      popText(mx, my, 'بعيد', '#fff2e8', 15, true);
+      burst(clamp(p.x, 8, W - 8), clamp(p.y, 60, 516), '#c8b79c', 7, 110, 2.8);
+    }
+  }
+  G.shots = G.shots.filter(p => !p.dead);
+
+  updateFx(dt);
+
+  // wave cleared?
+  if (G.enemies.length && G.enemies.every(e => !e.alive)) {
+    const aliveKo = G.enemies.every(e => e.koT > .55);
+    if (aliveKo) {
+      G.mode = 'waveclear';
+      // THE FIRST SHOP VISIT HAS TO SELL SOMETHING. With 25 + wave*10 the player finished wave 1
+      // holding 37 coins against a cheapest upgrade of 40, so the shop opened with all four cards
+      // dark and every first-time player learned that the shop does nothing. 30 + wave*15 pays 47
+      // for wave 1, which buys the 40 or the 45 — the loop (kill, coins, upgrade, stronger) teaches
+      // itself on the first visit instead of the second.
+      const reward = 30 + G.wave * 15;
+      G.hp = Math.min(G.maxHp, G.hp + 12);
+      G.coins += reward;
+      AudioKit.sfx('win');
+      Store.data.best = Math.max(Store.data.best || 0, G.wave); Store.save();
+      G.damage = Math.max(0, G.damage - 1.2);
+      G.waveReport.push({ wave: G.wave, hpLeft: Math.round(G.hp), maxHp: G.maxHp, throws: G.throws, hits: G.hits, time: +G.waveTime.toFixed(1), coins: reward });
+    }
+  }
+}
+
+function updateFx(dt) {
+  if (G.banner) G.banner.t += dt;
+  if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
+  if (G.hurtT > 0) G.hurtT = Math.max(0, G.hurtT - dt);
+  if (G.lastArc) { G.lastArc.t += dt; if (G.lastArc.t > .55) G.lastArc = null; }
+  if (G.tagT > 0) G.tagT = Math.max(0, G.tagT - dt);
+  if (G.flyers && G.flyers.length) {
+    for (const f of G.flyers) f.t += dt * 1.7;
+    G.flyers = G.flyers.filter(f => f.t < 1);
+  }
+  // 0.34 s of recovery: long enough that the lean is still there when the freeze ends
+  if (G.release) { G.release.t += dt; if (G.release.t > G.release.life) G.release = null; }
+  for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 3);
+  if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
+  if (G.hitFlash > 0) G.hitFlash -= dt;
+  for (const p of G.parts) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .99; }
+  G.parts = G.parts.filter(p => p.t < p.life);
+  for (const s of G.sparks) s.t += dt;
+  G.sparks = G.sparks.filter(s => s.t < s.life);
+  for (const t of G.texts) { t.t += dt; t.y -= 26 * dt; }
+  G.texts = G.texts.filter(t => t.t < t.life);
+}
+
+// ---------------- upgrades ----------------
+const pc = v => Math.round(v * 1000) / 10;
+const UPGRADES = [
+  { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+    now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%',
+    next: () => '+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%' },
+  // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
+  // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
+  { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+    now: () => '+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%',
+    next: () => '+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
+  { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
+    now: () => '+' + hpBonusAt(G.up.hp || 0) + ' صحة',
+    next: () => '+' + hpBonusAt((G.up.hp || 0) + 1) + ' صحة' },
+  { key: 'crit', name: 'عين صايبة', short: 'عين', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
+    now: () => '+' + Math.round(critChance() * 100) + '%',
+    next: () => '+' + Math.round(critChance((G.up.crit || 0) + 1) * 100) + '%' }
+];
+function buyUpgrade(key) {
+  const u = UPGRADES.find(u => u.key === key);
+  const lvl = G.up[key] || 0;
+  if (lvl >= u.max) return false;
+  const price = u.cost(lvl);
+  if (G.coins < price) return false;
+  G.coins -= price; G.up[key] = lvl + 1;
+  if (key === 'hp') { G.maxHp += UP_GAIN.hp; G.hp = Math.min(G.maxHp, G.hp + UP_GAIN.hp); }
+  Store.data.up = G.up; Store.save();
+  AudioKit.sfx('coin');
+  return true;
+}
+
+'use strict';
+// ================= حرب البلكونات — rendering =================
+const View = { cv: null, ctx: null, dpr: 1, scale: 1, ox: 0, oy: 0, bg: null, bgScale: 2 };
+
+function initCanvas() {
+  View.cv = document.getElementById('game');
+  View.ctx = View.cv.getContext('2d');
+  View.dpr = Math.min(2, window.devicePixelRatio || 1);
+  resize();
+  window.addEventListener('resize', resize);
+  View.bg = Art.buildBackground(View.bgScale);
+}
+function resize() {
+  const cw = window.innerWidth, ch = window.innerHeight;
+  View.cv.width = Math.floor(cw * View.dpr);
+  View.cv.height = Math.floor(ch * View.dpr);
+  View.cv.style.width = cw + 'px'; View.cv.style.height = ch + 'px';
+  const s = Math.min(cw / W, ch / H);
+  View.scale = s * View.dpr;
+  View.ox = (cw - W * s) / 2 * View.dpr;
+  View.oy = (ch - H * s) / 2 * View.dpr;
+}
+
+// screen -> logical coords
+function toLogical(clientX, clientY) {
+  const r = View.cv.getBoundingClientRect();
+  const s = View.scale;
+  return { x: ((clientX - r.left) * View.dpr - View.ox) / s, y: ((clientY - r.top) * View.dpr - View.oy) / s };
+}
+
+function render() {
+  const ctx = View.ctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#1b1233';
+  ctx.fillRect(0, 0, View.cv.width, View.cv.height);
+  if (View.oy > 1) {
+    const gy = View.oy + H * View.scale;
+    const sg = ctx.createLinearGradient(0, 0, 0, View.oy + 2);
+    sg.addColorStop(0, '#150e2b'); sg.addColorStop(1, '#1d1436');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, View.cv.width, View.oy + 2);
+    ctx.fillStyle = '#3b3b45'; ctx.fillRect(0, gy - 2, View.cv.width, View.cv.height - gy + 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 3 * View.dpr; ctx.setLineDash([16 * View.dpr, 14 * View.dpr]);
+    ctx.beginPath(); ctx.moveTo(0, gy + 24 * View.dpr); ctx.lineTo(View.cv.width, gy + 24 * View.dpr); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // the stamp lives in the empty letterbox band; the game's own clip never reaches down there
+  drawBuildStamp(ctx, View.oy >= 24 * View.dpr);
+  ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  const sh = G.shake;
+  // the shake jitter is a function of the clock, not of a random number: render must not consume
+  // ANY stream, or a browser run and a headless run stop being the same run
+  if (sh > 0) ctx.translate(Math.sin(G.t * 137.7) * sh * .5, Math.sin(G.t * 91.3 + 1.7) * sh * .5);
+
+  // background
+  ctx.drawImage(View.bg, 0, 0, W, H);
+  // moving laundry line between buildings
+  drawLaundry(ctx);
+  Art.leftDecor(ctx);
+
+  // aim lock ring on the enemy the throw will hit
+  const lockId = (G.aiming && G.aiming.snap) || (G.lastArc && G.lastArc.t < .18 && G.lastArc.snap);
+  if (lockId) {
+    const e = G.enemies.find(en => en.id === lockId && en.alive);
+    if (e) {
+      const cx = e.x, cy = e.y - 52 * e.s, rr3 = 17 * e.s + 5 + Math.sin(G.t * 8) * 1.4;
+      ctx.strokeStyle = 'rgba(140,240,168,.62)'; ctx.lineWidth = 2;
+      circle(ctx, cx, cy, rr3); ctx.stroke();
+      // four short ticks instead of a second ring
+      ctx.strokeStyle = 'rgba(140,240,168,.42)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const a3 = i / 4 * TAU + G.t * .6;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a3) * (rr3 + 3), cy + Math.sin(a3) * (rr3 + 3));
+        ctx.lineTo(cx + Math.cos(a3) * (rr3 + 8), cy + Math.sin(a3) * (rr3 + 8));
+        ctx.stroke();
+      }
+    }
+  }
+  // enemies back-to-front
+  const order = G.enemies.slice().sort((a, b) => a.y - b.y);
+  for (const e of order) drawEnemy(ctx, e);
+  for (const b of Art.BALC) Art.balconyFront(ctx, b);
+
+  // projectiles
+  for (const p of G.shots) drawShot(ctx, p);
+
+  // particles
+  for (const p of G.parts) {
+    ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
+    ctx.fillStyle = p.color;
+    circle(ctx, p.x, p.y, p.r); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // impact sparks: white-hot ring + spokes, drawn over the target so the hit is unmissable
+  for (const s of G.sparks) {
+    const k = clamp(s.t / s.life, 0, 1), a = 1 - k;
+    const rad = s.size * (.55 + k * 1.5);
+    ctx.save();
+    const rays = [];
+    for (let i = 0; i < 8; i++) {
+      const an = i / 8 * TAU + .39, c = Math.cos(an), sn = Math.sin(an);
+      rays.push([c * (rad + 2), sn * (rad + 2), c * (rad + 6 + s.size * .5), sn * (rad + 6 + s.size * .5)]);
+    }
+    // inked edge first: a white burst has to hold on the pale balcony wall too, and an
+    // outline does that without tinting the burst itself
+    ctx.globalAlpha = a * .5;
+    ctx.strokeStyle = 'rgba(44,22,32,1)';
+    ctx.lineWidth = s.ring * (1 - k * .55) + 2.6;
+    circle(ctx, s.x, s.y, rad); ctx.stroke();
+    ctx.lineWidth = 2.6 * (1 - k * .5) + 2.4;
+    for (const r of rays) { ctx.beginPath(); ctx.moveTo(s.x + r[0], s.y + r[1]); ctx.lineTo(s.x + r[2], s.y + r[3]); ctx.stroke(); }
+    ctx.globalAlpha = a * .95;
+    ctx.strokeStyle = s.col; ctx.lineWidth = s.ring * (1 - k * .55);
+    circle(ctx, s.x, s.y, rad); ctx.stroke();
+    ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2.6 * (1 - k * .5);
+    for (const r of rays) { ctx.beginPath(); ctx.moveTo(s.x + r[0], s.y + r[1]); ctx.lineTo(s.x + r[2], s.y + r[3]); ctx.stroke(); }
+    ctx.globalAlpha = a * .85; ctx.fillStyle = '#fff';
+    circle(ctx, s.x, s.y, Math.max(0, s.size * .30 * (1 - k))); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  // the face answers the hit: drawn after the burst, because the burst is loud and the face
+  // is the part that says «that hurt». It rides the same shove as the body.
+  for (const e of G.enemies) {
+    if (!e.alive || !(e.face > 0) || !FACE[e.type]) continue;
+    // أم فاطمة wears a niqab: drawing a face on it is inventing one. She gets a scarf jolt and a
+    // hand to the veil instead, drawn inside her own art function.
+    if (e.type === 'umm') continue;
+    ctx.save();
+    recoilXform(ctx, e);
+    ctx.translate(e.x, e.y); ctx.scale(e.s, e.s);
+    hitFace(ctx, FACE[e.type], 'hurt');
+    ctx.restore();
+  }
+
+  // player + aiming
+  if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, (G.mode === 'play' && G.ammo[G.sel] > 0) ? G.sel : null);   // an empty hand for an empty counter
+  drawCracks(ctx);
+  Art.yourRail(ctx);
+  // «أنت» tag so the player never confuses himself with a neighbour
+  if (G.mode === 'play' || G.mode === 'waveclear') {
+    const py = Art.YOU.y - 104;
+    ctx.fillStyle = 'rgba(18,10,24,.78)'; rr(ctx, Art.YOU.x - 17, py - 9, 34, 17, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+    text(ctx, 'أنت', Art.YOU.x, py, 9.5, '#bff5cd', 'center', '700', false);
+  }
+  // one-off hint arrow toward the nearest neighbour at the start of every wave
+  if (G.arrowT > 0 && G.mode === 'play' && !G.aiming && G.throws === 0) {
+    let near = null, nd = 1e9;
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      const d = dist(e.x, e.y - 52 * e.s, Art.ORIGIN.x, Art.ORIGIN.y);
+      if (d < nd) { nd = d; near = e; }
+    }
+    if (near) {
+      const a = Math.atan2(near.y - 52 * near.s - Art.ORIGIN.y, near.x - Art.ORIGIN.x);
+      const fade = Math.min(1, G.arrowT / .5);
+      const pulse = 1 + .14 * Math.sin(G.t * 9);
+      const x0 = Art.ORIGIN.x + Math.cos(a) * 16, y0 = Art.ORIGIN.y + Math.sin(a) * 16;
+      const reach = Math.max(56, nd - 34 * near.s);
+      const x1 = Art.ORIGIN.x + Math.cos(a) * reach * pulse, y1 = Art.ORIGIN.y + Math.sin(a) * reach * pulse;
+      ctx.globalAlpha = Math.max(0, fade);
+      ctx.lineCap = 'round';
+      // dark outline pass, then the mint body, so it reads on the beige wall
+      for (const pass of [0, 1]) {
+        ctx.strokeStyle = pass ? '#ffcf6e' : 'rgba(24,12,20,.82)';
+        ctx.lineWidth = pass ? 2.6 * pulse : 5.8 * pulse;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      const hx = x1 + Math.cos(a) * 5, hy = y1 + Math.sin(a) * 5;
+      for (const pass of [0, 1]) {
+        const k = pass ? 1 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx + Math.cos(a) * 12 * k * pulse, hy + Math.sin(a) * 12 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a + 2.4) * 9.5 * k * pulse, hy + Math.sin(a + 2.4) * 9.5 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a - 2.4) * 9.5 * k * pulse, hy + Math.sin(a - 2.4) * 9.5 * k * pulse);
+        ctx.closePath();
+        if (pass) { ctx.fillStyle = '#ffcf6e'; ctx.fill(); }
+        else { ctx.strokeStyle = 'rgba(24,12,20,.82)'; ctx.lineWidth = 2.6; ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (G.aiming && G.mode === 'play') drawAimArc(ctx, G.aiming.angle, G.aiming.power, 1, G.aiming.snap);
+  if (G.lastArc && G.lastArc.t < .5) drawAimArc(ctx, G.lastArc.angle, G.lastArc.power, 1 - G.lastArc.t / .5, G.lastArc.snap);
+  if (G.tut && G.mode === 'play' && G.throws === 0 && !G.aiming && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
+
+  // coins flying to the counter
+  for (const f of (G.flyers || [])) {
+    const k = f.t;
+    const x = lerp(f.x, W - 30, k), y = lerp(f.y, 24, k) - Math.sin(k * Math.PI) * 46;
+    ctx.globalAlpha = k > .85 ? (1 - k) / .15 : 1;
+    ctx.fillStyle = '#ffd45e'; circle(ctx, x, y, 5.5); ctx.fill();
+    ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // floating texts
+  for (const t of G.texts) {
+    if (t.bg) {
+      // a word is a message, and a message has to survive whatever it lands on: the enemy's body,
+      // its health bar, a balcony rail. The pill takes the word's own colour as its edge, so the
+      // combo still reads green and a hurt still reads red without a second palette.
+      ctx.font = FONT(t.size, '700');
+      const tw = ctx.measureText(t.str).width + 18, th = t.size + 13;
+      const a0 = Math.max(0, 1 - t.t / t.life);
+      ctx.globalAlpha = a0 * .93;
+      ctx.fillStyle = 'rgba(24,12,20,.90)';
+      rr(ctx, t.x - tw / 2, t.y - th / 2, tw, th, th / 2); ctx.fill();
+      ctx.globalAlpha = a0 * .8;
+      ctx.strokeStyle = t.color; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = Math.max(0, 1 - Math.pow(t.t / t.life, 2));
+    text(ctx, t.str, t.x, t.y, t.size, t.color);
+  }
+  ctx.globalAlpha = 1;
+
+  // hit flash
+  if (G.hitFlash > 0) { ctx.fillStyle = `rgba(255,60,40,${G.hitFlash * .5})`; ctx.fillRect(0, 0, W, H); }
+
+  if (G.banner && G.banner.t < G.banner.life) drawBanner(ctx);
+  // vignette for depth
+  const vg = ctx.createRadialGradient(W / 2, H * .45, H * .28, W / 2, H * .45, H * .78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,6,24,.42)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
+  drawScreens(ctx);
+  if (View.oy < 24 * View.dpr) drawBuildStamp(ctx, false);
+}
+
+// The stamp is drawn last, over every screen, in the bottom-right corner: a screenshot that does
+// not say which build it is cannot be compared with anything. The old one was drawn first inside
+// the menu, under the menu's own vignette, and only on the menu — which is why it read as absent.
+function drawBuildStamp(ctx, inBand) {
+  const label = typeof BUILD === 'string' ? BUILD : '';
+  if (!label) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const dpr = View.dpr, size = 9 * dpr;
+  ctx.font = FONT(size, '600');
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 14 * dpr, bh = 15 * dpr;
+  const bx = View.cv.width - 10 * dpr - bw;
+  // in the band: hard against the bottom edge, on the asphalt.
+  // no band (a 16:9 phone or a desktop window): the play area reaches the bottom edge, and the old
+  // fallback put the pill in the bottom-right corner ON TOP of the last item card — a debug stamp
+  // covering the egg's ammo count. It goes under the top bar instead, in sky that is empty at every
+  // size, so the stamp never sits on a control.
+  const by = inBand ? View.cv.height - 8 * dpr - bh : View.oy + 58 * View.scale;
+  ctx.globalAlpha = .66; ctx.fillStyle = 'rgba(12,6,18,.9)';
+  rr(ctx, bx, by, bw, bh, 7 * dpr); ctx.fill();
+  ctx.globalAlpha = .9; ctx.strokeStyle = 'rgba(255,214,150,.30)'; ctx.lineWidth = dpr; ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffe9c0';
+  ctx.fillText(label, bx + bw - 7 * dpr, by + bh / 2 + .5 * dpr);
+  ctx.restore();
+}
+
+function drawCracks(ctx) {
+  const n = Math.round(clamp(G.damage, 0, 3));
+  if (!n) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(34,14,22,.75)'; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
+  const spots = [[250, 430], [300, 420], [268, 452]];
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = spots[i % spots.length];
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 7, cy + 9); ctx.lineTo(cx + 2, cy + 15); ctx.lineTo(cx + 10, cy + 24);
+    ctx.moveTo(cx + 7, cy + 9); ctx.lineTo(cx + 15, cy + 6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawLaundry(ctx) {
+  const sway = Math.sin(G.t * 1.4) * 3;
+  ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(150, 118); ctx.quadraticCurveTo(196, 128 + sway, 240, 132); ctx.stroke();
+  const items = [[172, '#e94f37'], [196, '#3d8bfd'], [218, '#f2c56b']];
+  items.forEach(([x, c], i) => {
+    ctx.fillStyle = c;
+    const yy = 121 + i * 4 + sway * .5;
+    rr(ctx, x, yy, 14, 20, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,14,20,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  });
+  // a second line strung right across the gap: something crossing the alley is what makes it read as a space
+  // between two walls instead of a column of colour
+  const sway2 = Math.sin(G.t * 1.1 + 1.2) * 2.6;
+  ctx.strokeStyle = 'rgba(24,16,12,.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(147, 268); ctx.quadraticCurveTo(178, 278 + sway2, 208, 274); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,235,200,.20)'; ctx.lineWidth = .8;
+  ctx.beginPath(); ctx.moveTo(147, 267); ctx.quadraticCurveTo(178, 277 + sway2, 208, 273); ctx.stroke();
+  const gapItems = [[156, '#d8483a', 15, 19], [176, '#e8e2cf', 13, 17], [192, '#4a86c8', 14, 21]];
+  gapItems.forEach(([x, c, w, h], i) => {
+    const yy = 273 + sway2 * .55 + i * 1.5;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x, yy);
+    ctx.lineTo(x + w, yy + 1);
+    ctx.lineTo(x + w - 1.5, yy + h);
+    ctx.quadraticCurveTo(x + w / 2, yy + h + 2.5, x + 1, yy + h - 1);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(24,16,12,.45)'; ctx.lineWidth = 1; ctx.stroke();
+    // peg
+    ctx.fillStyle = '#c9a86b'; ctx.fillRect(x + w / 2 - 1.2, yy - 2.5, 2.4, 3.5);
+  });
+}
+
+// ---------------- the character's own hit response ----------------
+// At 50 px the silhouette is all you get: the outline has to change shape or the hit is invisible.
+// One owner for the transform, so the body, the wash and the face can never drift apart.
+const RECOIL_PUSH = 24, RECOIL_TILT = .26, RECOIL_LIFT = 6, SQUASH_T = .18;
+function recoilXform(ctx, e) {
+  const rc = e.recoil || 0;
+  if (rc <= 0) return false;
+  const rd = e.recoilDir || 1;
+  ctx.translate(e.x + rd * rc * RECOIL_PUSH * e.s, e.y - rc * RECOIL_LIFT * e.s);
+  ctx.rotate(rd * rc * RECOIL_TILT);
+  // squash: compressed along the blow and shorter, pivoting on his own feet, for the first fifth
+  // of a second. This is the part that changes the silhouette at 360; the tint never could.
+  const q = e.hitT > 0 ? Math.min(1, e.hitT / SQUASH_T) : 0;
+  if (q > 0) ctx.scale(1 + .13 * q, 1 - .11 * q);
+  ctx.translate(-e.x, -e.y);
+  return true;
+}
+
+function drawEnemy(ctx, e) {
+  const t = G.t;
+  if (!e.alive) {
+    if (e.koT > 1.4) return;
+    const k = Math.min(1, e.koT / 1.1);
+    ctx.save();
+    ctx.globalAlpha = 1 - Math.max(0, (e.koT - .9) / .5);
+    ctx.translate(e.x + k * 18, e.y + k * 26);
+    ctx.rotate(k * 1.5);
+    const fn = Art[ENEMY_DRAW[e.type]];
+    fn(ctx, 0, 0, e.s, t, 'ko');
+    ctx.restore();
+    return;
+  }
+  const windup = e.wind > 0 ? 1 : 0;
+  const rec = e.recoil || 0;
+  // knockback: shove + lean + squash, all pivoting on the character's own feet
+  if (rec > 0) { ctx.save(); recoilXform(ctx, e); }
+  const st = e.stun > 0 ? 'stun' : (e.face > 0 ? 'hurt' : (windup ? 'throw' : 'idle'));
+  ctx.save();
+  if (e.flash > 0) { ctx.globalAlpha = 1; }
+  // wet tint
+  const fn = Art[ENEMY_DRAW[e.type]];
+  if (e.stun > 0) {
+    ctx.save();
+    ctx.translate(e.x, e.y - 110 * e.s);
+    ctx.rotate(Math.sin(t * 12) * .12);
+    ctx.translate(-e.x, -(e.y - 110 * e.s));
+    fn(ctx, e.x, e.y, e.s, t, 'idle');
+    ctx.restore();
+  } else {
+    fn(ctx, e.x, e.y, e.s, t, st);
+  }
+  // hit flash: a warm tint over the whole figure, head to feet. It rides the same shove as the
+  // body (the transform is already on the stack, so it is drawn in sprite space).
+  // Why a tint and not a pale wash: measured over the head, a pale wash lifted all three channels
+  // and left the hue where it was, so at 360 it read as fog rather than as a hit. A red-orange
+  // tint moves R and holds B, so the hair, the jeans and the outline change colour too — and the
+  // outline is the channel that survives at this size.
+  if (e.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(.60, e.flash * 3.2);
+    ctx.fillStyle = '#ff4a1e';
+    ell(ctx, e.x, e.y - 38 * e.s, 15 * e.s, 38 * e.s); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  // egg on the face while stunned
+  if (e.stun > 0) {
+    const hx = e.x, hy = e.y - 92 * e.s;
+    ctx.fillStyle = '#fdf6e6'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8;
+    ell(ctx, hx, hy, 13 * e.s, 10 * e.s); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcc33'; circle(ctx, hx + 2, hy + 1, 4.8 * e.s); ctx.fill();
+    ctx.fillStyle = '#fdf6e6';
+    for (let i = 0; i < 3; i++) { ell(ctx, hx + (i - 1) * 7 * e.s, hy + 11 * e.s + i * 3, 2.3 * e.s, 4.2 * e.s); ctx.fill(); }
+    for (let i = 0; i < 3; i++) {
+      const a = G.t * 6 + i * 2.1;
+      ctx.fillStyle = '#ffd45e';
+      circle(ctx, hx + Math.cos(a) * 17 * e.s, hy - 13 * e.s + Math.sin(a) * 5 * e.s, 2); ctx.fill();
+    }
+  }
+  // wet drips
+  if (e.wet > 0) {
+    ctx.strokeStyle = 'rgba(99,201,240,.9)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const dx = (i - 1.5) * 9 * e.s, yy = e.y - 62 * e.s + (i % 2) * 15 + Math.sin(G.t * 3 + i) * 2;
+      ctx.beginPath(); ctx.moveTo(e.x + dx, yy); ctx.lineTo(e.x + dx, yy + 7); ctx.stroke();
+    }
+  }
+  if (G.mode === 'menu') { ctx.restore(); return; }
+  // hp bar
+  const bw = 46 * e.s, bh = 5;
+  const bx = e.x - bw / 2, by = e.y - 124 * e.s;
+  ctx.fillStyle = 'rgba(20,10,16,.75)'; rr(ctx, bx - 1.5, by - 1.5, bw + 3, bh + 3, 3); ctx.fill();
+  const hpFrac = clamp(e.hp / e.maxHp, 0, 1);
+  ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
+  rr(ctx, bx, by, bw * hpFrac, bh, 2.5); ctx.fill();
+  // name tag — never inside the banner. The announcement names the newcomer, so a tag drawn under
+  // it is the announcement covering the thing it announces. Measured against the banner's own rect
+  // (which grows 25% as it pops in), not guessed from a y value.
+  const ty = by - 9, br = bannerRect();
+  ctx.font = FONT(9.5, '700');
+  const tw = ctx.measureText(e.short).width;
+  const hidden = br && e.x + tw / 2 > br.x && e.x - tw / 2 < br.x + br.w && ty + 7 > br.y && ty - 7 < br.y + br.h;
+  if (!hidden) {
+    ctx.globalAlpha = .95;
+    text(ctx, e.short, e.x, ty, 9.5, '#ffe9c0', 'center', '700');
+    ctx.globalAlpha = 1;
+  }
+  // windup telegraph
+  if (e.wind > 0 && e.flash <= 0) {
+    ctx.strokeStyle = 'rgba(255,90,70,' + (.35 + .5 * Math.abs(Math.sin(t * 18))) + ')';
+    ctx.lineWidth = 2.5;
+    circle(ctx, e.x, e.y - 52 * e.s, 30 * e.s + 6); ctx.stroke();
+    // incoming-throw telegraph: dashed arc from the enemy's hand to your balcony
+    const k = 1 - Math.max(0, e.wind) / .42;
+    const sx = e.x, sy = e.y - 46 * e.s;
+    const tx = Art.YOU.x - 30, ty = Art.YOU.y + 4;
+    ctx.save();
+    ctx.globalAlpha = .16 + .46 * k;
+    ctx.strokeStyle = '#a33228';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -t * 30;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + tx) / 2, Math.min(sy, ty) - 66, tx, ty);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (e.wet > 0) {
+    ctx.fillStyle = 'rgba(99,201,240,.28)';
+    ell(ctx, e.x, e.y - 4, 20 * e.s, 5); ctx.fill();
+  }
+  if (rec > 0) ctx.restore();
+  ctx.restore();
+}
+
+// a motion trail drawn as one filled wedge: widest at the object, fading to nothing at the tail.
+// (stroked segments show their width steps; a single polygon tapers cleanly.)
+function taperTrail(ctx, pts, wHead, wTail, rgb) {
+  const n = pts.length;
+  if (n < 2) return;
+  const L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const k = i / (n - 1);
+    const w = (wTail + k * (wHead - wTail)) / 2;
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+    L.push({ x: pts[i].x - dy * w, y: pts[i].y + dx * w });
+    R.push({ x: pts[i].x + dy * w, y: pts[i].y - dx * w });
+  }
+  const g = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[n - 1].x, pts[n - 1].y);
+  g.addColorStop(0, 'rgba(' + rgb + ',0)');
+  g.addColorStop(.55, 'rgba(' + rgb + ',.34)');
+  g.addColorStop(1, 'rgba(' + rgb + ',.80)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(L[0].x, L[0].y);
+  for (let i = 1; i < n; i++) ctx.lineTo(L[i].x, L[i].y);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(R[i].x, R[i].y);
+  ctx.closePath();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawShot(ctx, p) {
+  // trail: one short fat taper from the object backwards, gone inside two body lengths.
+  // long and thin reads as dust; short and thick reads as speed.
+  taperTrail(ctx, p.trail, p.r * 1.55, 2.2, p.from === 'you' ? '255,248,232' : '255,196,168');
+  Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : 1.18, p.rot);
+}
+
+function drawAimArc(ctx, angle, power, alpha, snapId) {
+  const it = ITEMS[G.sel];
+  const speed = throwSpeed(it, power);
+  const a = angle;
+  let x = Art.ORIGIN.x, y = Art.ORIGIN.y;
+  let vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+  const g = GRAV * it.grav;
+  const pts = [];
+  let stop = null;
+  for (let i = 0; i < 90; i++) {
+    vy += g * .012; x += vx * .012; y += vy * .012;
+    if (i % 3 === 0) pts.push({ x, y });
+    // stop the preview where the throw would really land, so no dots fly past the target
+    let hit = (y > 520 && x < 250);
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) { hit = true; break; }
+    }
+    if (hit) { stop = { x, y }; break; }
+    if (y > 566 || x < 6 || x > W - 6) break;
+  }
+  const snapped = !!snapId;
+  pts.forEach((p, i) => {
+    const k = i / pts.length;
+    ctx.globalAlpha = (1 - k * .45) * alpha;
+    ctx.fillStyle = 'rgba(30,14,20,.55)'; circle(ctx, p.x, p.y, 4.3); ctx.fill();
+    ctx.fillStyle = snapped ? '#8ff0a8' : (i < 6 ? '#fff3c4' : '#ffd45e');
+    circle(ctx, p.x, p.y, 3.1); ctx.fill();
+  });
+  ctx.globalAlpha = alpha;
+  // landing marker only when free-aiming (the lock ring marks the target otherwise)
+  const last = pts[pts.length - 1];
+  if (snapped && stop) {
+    // small impact tick where the throw meets the locked target
+    ctx.fillStyle = 'rgba(143,240,168,.95)';
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a2 = i / 4 * TAU + Math.PI / 4, r2 = i % 2 ? 3.4 : 8.2;
+      ctx[i ? 'lineTo' : 'moveTo'](stop.x + Math.cos(a2) * r2, stop.y + Math.sin(a2) * r2);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (last && !snapped) {
+    ctx.strokeStyle = 'rgba(255,243,196,.9)'; ctx.lineWidth = 2;
+    const ly = Math.min(last.y, 560);
+    circle(ctx, last.x, ly, 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x - 13, ly); ctx.lineTo(last.x + 13, ly); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x, ly - 13); ctx.lineTo(last.x, ly + 13); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- HUD ----------------
+function drawHUD(ctx) {
+  // top bar
+  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, 6, 6, W - 12, 46, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+  // hp
+  const hpFrac = clamp(G.hp / G.maxHp, 0, 1);
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, 14, 15, 108, 12, 6); ctx.fill();
+  if (G.hpPulse > 0) { ctx.fillStyle = `rgba(255,90,70,${G.hpPulse * .35})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
+  if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
+  ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
+  rr(ctx, 14, 15, 108 * hpFrac, 12, 6); ctx.fill();
+  text(ctx, 'بلكونتك', 68, 21, 9.5, '#0f2a17', 'center', '700', false);
+  // wave
+  text(ctx, 'الموجة ' + G.wave, W / 2 + 16, 20, 15, '#fff');
+  text(ctx, 'نقط: ' + G.score, W / 2 + 16, 38, 11, '#ffd45e');
+  // streak chip
+  if (G.combo >= 3) {
+    const chipW = 46;
+    ctx.fillStyle = 'rgba(87,201,106,.92)'; rr(ctx, W / 2 - chipW / 2, 60, chipW, 21, 9); ctx.fill();
+    text(ctx, 'سلسلة ×' + G.combo, W / 2, 71, 11, '#0f2a17');
+  }
+  // enemies left
+  const left = G.enemies.filter(e => e.alive).length;
+  const leftStr = left === 0 ? 'خلصوا' : left === 1 ? 'فاضل عدو واحد' : left === 2 ? 'فاضل عدوان' : 'فاضل ' + left + ' أعداء';
+  ctx.font = FONT(10.5, '700');
+  const lw = ctx.measureText(leftStr).width;
+  ctx.fillStyle = 'rgba(60,26,34,.55)'; rr(ctx, W - 34 - lw - 9, 28, lw + 16, 20, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,179,160,.28)'; ctx.lineWidth = 1; ctx.stroke();
+  text(ctx, leftStr, W - 34, 38, 10.5, '#ffb3a0', 'right');
+
+  // item selector
+  const bw = 74, bh = 58, gap = 6;
+  const totalW = bw * 4 + gap * 3;
+  const startX = (W - totalW) / 2, y = H - bh - 8;
+  // solid backing so the road markings behind the row can't read as a divider inside the cards
+  ctx.fillStyle = '#160d18';
+  rr(ctx, startX - 8, y - 8, totalW + 16, bh + 16, 14); ctx.fill();
+  ITEM_ORDER.forEach((k, i) => {
+    const x = startX + i * (bw + gap);
+    const on = G.sel === k;
+    const it = ITEMS[k];
+    ctx.fillStyle = on ? '#ffd45e' : '#1c1020';
+    rr(ctx, x, y, bw, bh, 10); ctx.fill();
+    ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,210,120,.35)'; ctx.lineWidth = on ? 2.4 : 1.4; ctx.stroke();
+    Art.item(ctx, k, x + bw / 2, y + 20, k === 'slipper' ? 1.32 : 1.05, 0);
+    // NO OUTLINE ON THE CARD YOU ARE HOLDING. Every label carries a 2px dark stroke so it survives a
+    // busy background; on the yellow selected card that stroke was the same colour as the letters, so
+    // «مية» closed up into a blob — the one card you are actually holding was the least readable in
+    // the row. Dark text on a light card does not need a dark outline.
+    text(ctx, it.name, x + bw / 2, y + 38, 11, on ? '#2a1a16' : '#ffe9c0', 'center', '700', !on);
+    const ammo = G.ammo[k] || 0;
+    text(ctx, '×' + ammo, x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right', '700', !on);
+    if (G.cd[k] > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      const frac = G.cd[k] / it.cd;
+      rr(ctx, x, y, bw, bh * frac, 10); ctx.fill();
+    }
+  });
+  // hint — sits above the street band, clear of the item cards
+  const hintOn = G.wave === 1 && G.throws < 2 && G.mode === 'play';
+  if (hintOn) {
+    ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, W / 2 - 98, 484, 196, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,212,94,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, 'اسحب في اتجاه البلكونات وسيب', W / 2, 500, 12, '#fff6d0');
+  }
+  // THE SAME BAR, AFTER THE GESTURE IS LEARNED. Four items with four different behaviours and
+  // nothing on screen said what any of them was for; the drag hint vanished after the first throw
+  // and took the whole teaching surface with it. Amber means «do this now»; green means «this is
+  // what you are holding». Shown for a beat when the item changes or a wave starts, then it goes.
+  if (!hintOn && G.tagT > 0 && G.mode === 'play') {
+    const tag = itemTag(ITEMS[G.sel]);
+    ctx.font = FONT(12, '700');
+    const tw = ctx.measureText(tag).width, pw = Math.max(150, tw + 32);
+    ctx.globalAlpha = Math.min(1, G.tagT / .45);
+    ctx.fillStyle = 'rgba(18,10,24,.84)'; rr(ctx, W / 2 - pw / 2, 484, pw, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(143,240,168,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, tag, W / 2, 500, 12, '#dff8e4');
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawTutorial(ctx) {
+  const cyc = (G.t % 3.2) / 3.2;
+  const k = cyc < .55 ? cyc / .55 : 1;
+  const ox = Art.ORIGIN.x, oy = Art.ORIGIN.y;
+  const tx = 118, ty = 340;
+  const hx = lerp(ox, tx, k), hy = lerp(oy, ty, k);
+  const fade = cyc < .75 ? 1 : Math.max(0, 1 - (cyc - .75) / .25);
+  ctx.save();
+  ctx.globalAlpha = .95 * fade;
+  // dashed guide
+  ctx.strokeStyle = 'rgba(255,243,196,.75)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(hx, hy); ctx.stroke(); ctx.setLineDash([]);
+  // finger
+  ctx.fillStyle = 'rgba(255,255,255,.30)'; circle(ctx, hx, hy, 22); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6;
+  circle(ctx, hx, hy, 12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2a1a16'; circle(ctx, hx, hy, 4.5); ctx.fill();
+  // label on a pill
+  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 108, oy - 86, 116, 26, 13); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+  text(ctx, 'اسحب من هنا وسيب', ox - 50, oy - 73, 12, '#fff6d0');
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// THE BANNER HAS A RESERVED BAND, NOT A GOOD POSITION.
+// At y=148 it sat in "the empty sky" — but the sky is not empty: the top balcony's head starts at
+// 252 - 124*.72 = 162.7 and its name tag at 153.7, so the pill (bottom edge 178) was over both.
+// The announcement was covering the enemy it named. The band that is actually free is bounded by the
+// HUD above and the top balcony's name tag below, so it is derived from them, not chosen:
+//   81 (streak chip bottom) .. 141.4 (top balcony's name tag when a boss stands there) = 60.4 px
+// A 46px pill popped to 1.12x is 51.5 px, which fits with ~4.4 px either side at every frame of the pop.
+// Move a HUD element or a balcony and the banner moves with them.
+const HUD_BOTTOM = 81;
+const TOP_TAG_TOP = Art.SLOTS[0].y - 124 * Art.SLOTS[0].s * 1.06 - 9 - 7;   // 1.06 = the boss on that slot
+const BANNER_Y = (HUD_BOTTOM + TOP_TAG_TOP) / 2, BANNER_H = 46, BANNER_POP = 1.12;
+
+// the banner's footprint this frame, including the pop-in scale and a small margin
+function bannerRect() {
+  const b = G.banner;
+  if (!b || G.mode === 'menu' || b.t >= b.life) return null;
+  const k = b.t / b.life;
+  const sc = 1 + (1 - Math.min(1, k * 4)) * (BANNER_POP - 1);
+  return { x: W / 2 - 104 * sc - 3, y: BANNER_Y - BANNER_H / 2 * sc - 3, w: 208 * sc + 6, h: BANNER_H * sc + 6 };
+}
+
+function drawBanner(ctx) {
+  const b = G.banner, k = b.t / b.life;
+  const a = k < .18 ? k / .18 : k > .78 ? (1 - k) / .22 : 1;
+  ctx.globalAlpha = Math.max(0, a);
+  const sc = 1 + (1 - Math.min(1, k * 4)) * (BANNER_POP - 1);
+  // In the reserved band above the top balcony's head and below the HUD (see BANNER_Y): the
+  // announcement is allowed to be loud, never to stand in front of the enemy it is announcing.
+  ctx.save(); ctx.translate(W / 2, BANNER_Y); ctx.scale(sc, sc);
+  ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, -104, -BANNER_H / 2, 208, BANNER_H, 13); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.8)'; ctx.lineWidth = 2.4; ctx.stroke();
+  text(ctx, b.text, 0, -3, 22, '#ffd45e');
+  if (b.sub) text(ctx, b.sub, 0, 15, 10.5, '#ffe9c0');
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- screens ----------------
+function drawScreens(ctx) {
+  if (G.mode === 'menu') return drawMenu(ctx);
+  if (G.mode === 'waveclear') return drawWaveClear(ctx);
+  if (G.mode === 'lose') return drawLose(ctx);
+  if (G.mode === 'upgrade') return drawUpgrade(ctx);
+}
+
+function dim(ctx, a = .6) { ctx.fillStyle = `rgba(12,6,18,${a})`; ctx.fillRect(0, 0, W, H); }
+
+function drawMenu(ctx) {
+  // soft vignette so the panel reads
+  const vg = ctx.createLinearGradient(0, 300, 0, 640);
+  vg.addColorStop(0, 'rgba(12,6,18,0)'); vg.addColorStop(.45, 'rgba(12,6,18,.55)'); vg.addColorStop(1, 'rgba(12,6,18,.95)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 300, W, 340);
+  // the fight, shown rather than described: you leaning out of your window, a tomato already in the air
+  ctx.save();
+  ctx.beginPath(); ctx.rect(225, 287, 44, 60); ctx.clip();   // he is inside the window opening
+  Art.throwerLean(ctx, 247, 350, .64, G.t);
+  ctx.restore();
+  // the sill in front of him: leaning out over it, not standing on the wall
+  ctx.fillStyle = '#a87c58'; rr(ctx, 222, 338, 52, 10, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,40,25,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(225, 348, 46, 4);
+  taperTrail(ctx, [{ x: 223, y: 262 }, { x: 216, y: 259 }, { x: 210, y: 257 }, { x: 205, y: 254 }, { x: 200, y: 251 }], 13, 2.2, '255,217,160');
+  Art.item(ctx, 'tomato', 196, 250, .8, -.45);
+  // title board
+  ctx.save();
+  ctx.translate(W / 2, 104);
+  ctx.rotate(-.03);
+  ctx.fillStyle = '#e2412f'; rr(ctx, -136, -36, 272, 72, 14); ctx.fill();
+  ctx.strokeStyle = '#2a1a16'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#b62f20'; rr(ctx, -136, 14, 272, 22, 14); ctx.fill();
+  text(ctx, 'حرب البلكونات', 0, -8, 35, '#ffe9a0');
+  text(ctx, 'BALCONY WAR', 0, 28, 12, '#ffd0b0', 'center', '700');
+  ctx.restore();
+  text(ctx, 'عايز تتخانق مع جيرانك؟', W / 2, 182, 17, '#fff');
+
+  G.buttons = [];
+  const btn = (label, sub, y, main, id) => {
+    ctx.fillStyle = main ? '#57c96a' : 'rgba(34,20,44,.95)';
+    rr(ctx, W / 2 - 108, y - 26, 216, 52, 15); ctx.fill();
+    ctx.strokeStyle = main ? '#d6ffdf' : 'rgba(255,210,120,.6)'; ctx.lineWidth = 2.4; ctx.stroke();
+    if (main) { ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(ctx, W / 2 - 100, y - 22, 200, 12, 6); ctx.fill(); }
+    text(ctx, label, W / 2, y - (sub ? 6 : 0), 20, main ? '#12351d' : '#ffe9c0');
+    if (sub) text(ctx, sub, W / 2, y + 14, 9.5, main ? '#123a1c' : '#c9a97a');   // 6.05:1 on the green, was 3.81
+    G.buttons.push({ id, x: W / 2 - 108, y: y - 26, w: 216, h: 52 });
+  };
+  // «DID MY PROGRESS SAVE?» is the first question a returning player has, and the only place the
+  // game answered it was a line inside the shop. The main button says it now, from the same saved
+  // levels the game loads, so the answer cannot drift from what actually carried over.
+  const saved = (typeof Store !== 'undefined' && Store.data && Store.data.up) || {};
+  const carried = UPGRADES.filter(u => (saved[u.key] || 0) > 0);
+  let playSub = 'موجات ورا موجات + ترقيات';
+  if (carried.length) {
+    // measured, not assumed: the button is 216 wide and three levels with two-digit numbers would
+    // run off its edge, so the line drops levels until it fits inside 196
+    ctx.font = FONT(9.5, '700');
+    for (let k = Math.min(3, carried.length); k >= 1; k--) {
+      const t = 'معاك من الأول: ' + carried.slice(0, k).map(u => u.short + ' ' + saved[u.key]).join(' · ');
+      if (ctx.measureText(t).width <= 196 || k === 1) { playSub = t; break; }
+    }
+  }
+  btn('العب', playSub, 452, true, 'play');
+  btn('تحدي: ادّي الجيران درس', 'موجات بلا نهاية', 522, false, 'challenge');
+
+  // RECORD BADGE + sound toggle.
+  // The record is the only reason to come back to this screen, and it used to be a line of 11px
+  // text sitting between two buttons, reading like a debug readout. It gets a shape of its own:
+  // medal and label on the right (the start in Arabic), the number alone on the far left, big,
+  // where the eye lands last. Two states, and each one says what it is: nothing yet, or a target.
+  const best = Math.max(0, Store.data.best || 0);
+  const bx = 14, by = 562, bw = W - 14 - 70, bh = 44;
+  ctx.fillStyle = 'rgba(30,18,40,.94)'; rr(ctx, bx, by, bw, bh, 12); ctx.fill();
+  ctx.strokeStyle = best ? 'rgba(255,196,94,.85)' : 'rgba(255,210,120,.32)';
+  ctx.lineWidth = best ? 2 : 1.4; ctx.stroke();
+  // the medal is drawn from the same code as the rest of the game: a disc with a star punched out
+  const mx = bx + bw - 24, my = by + bh / 2;
+  ctx.fillStyle = best ? '#ffd45e' : 'rgba(255,212,94,.24)';
+  circle(ctx, mx, my, 10); ctx.fill();
+  ctx.fillStyle = best ? '#3a2410' : 'rgba(58,36,16,.55)';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a3 = -Math.PI / 2 + i * Math.PI / 5, r3 = i % 2 ? 2.6 : 5.6;
+    ctx[i ? 'lineTo' : 'moveTo'](mx + Math.cos(a3) * r3, my + Math.sin(a3) * r3);
+  }
+  ctx.closePath(); ctx.fill();
+  text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 11, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
+  text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 9.5, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
+  text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
+  ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
+  text(ctx, AudioKit.musicOn ? '🔊' : '🔇', W - 37, 579, 13, '#ffe9c0');
+  G.buttons.push({ id: 'sound', x: W - 62, y: 566, w: 50, h: 26 });
+  text(ctx, 'كل الرسم بالكود — من غير أي أصول خارجية', W / 2, 618, 9.5, 'rgba(255,255,255,.5)');
+}
+
+function drawWaveClear(ctx) {
+  dim(ctx, .62);
+  // THE SAME CARD AS THE OTHER TWO SCREENS. This one had nothing holding it together: the title, the
+  // reward, the stats, the button and the «tap anywhere» line were five things laid on the street
+  // over the balconies you just cleared. Lose and upgrade got cards in r54/r55/r56; this is the
+  // screen a player sees after every single wave, so it is the one that most needed one.
+  const wc = { x: W / 2 - 148, y: 160, w: 296, h: 254 };
+  G.waveCard = wc;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, wc.x, wc.y, wc.w, wc.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, 'خلصت الموجة ' + G.wave + '!', W / 2, 196, 26, '#ffd45e');
+  // THE NUMBER THE PLAYER IS PAID IS THE NUMBER THE PLAYER READS. This line used to recompute the
+  // reward from its own copy of the formula, and when the reward changed in r37 this copy did not:
+  // wave 1 said «كسبت 35» and paid 45, wave 4 said 65 and paid 90. A second copy of a formula is a
+  // second chance to be wrong. Read the field that was actually added to the wallet.
+  const r = G.waveReport[G.waveReport.length - 1];
+  text(ctx, 'كسبت ' + (r ? r.coins : 0) + ' عملة', W / 2, 232, 15, '#fff');
+  if (r) text(ctx, `رميات: ${r.throws} · إصابات: ${r.hits} · وقت: ${r.time}ث`, W / 2, 258, 11, '#c9e8ff');
+  G.buttons = [];
+  const y = 330;
+  ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 24, 192, 48, 14); ctx.fill();
+  ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
+  text(ctx, 'كمّل للموجة ' + (G.wave + 1), W / 2, y, 18, '#12351d');
+  G.buttons.push({ id: 'next', x: W / 2 - 96, y: y - 24, w: 192, h: 48 });
+  text(ctx, 'اضغط في أي مكان للترقيات', W / 2, 382, 11.5, '#e0c49a');
+}
+
+function drawUpgrade(ctx) {
+  dim(ctx, .78);
+  // THE HEADER IS A CARD TOO. After the rows and the footer became cards, the title and the coin
+  // balance were the last two things laid straight on the dimmed street — and the balance is the one
+  // number this screen is about. It now sits in the header card on a pill of its own, bigger than
+  // any price below it, so «what I have» and «what it costs» can be compared without squinting.
+  const head = { x: 26, y: 74, w: W - 52, h: 66 };
+  G.upHead = head;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, head.x, head.y, head.w, head.h, 14); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, 'الترقيات', W / 2, 100, 24, '#ffd45e');
+  const bal = 'عملاتك: ' + G.coins;
+  ctx.font = FONT(13, '700');
+  const bw2 = ctx.measureText(bal).width + 26;
+  ctx.fillStyle = 'rgba(255,212,94,.14)'; rr(ctx, W / 2 - bw2 / 2, 110, bw2, 22, 11); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.38)'; ctx.lineWidth = 1.1; ctx.stroke();
+  text(ctx, bal, W / 2, 125, 13, '#ffe9a0');
+  G.buttons = [];
+  UPGRADES.forEach((u, i) => {
+    const y = 160 + i * 78, x = 26, w = W - 52, h = 66;
+    const lvl = G.up[u.key] || 0, price = u.cost(lvl), maxed = lvl >= u.max, can = !maxed && G.coins >= price;
+    ctx.fillStyle = can ? 'rgba(40,70,45,.95)' : 'rgba(30,20,36,.95)';
+    rr(ctx, x, y, w, h, 12); ctx.fill();
+    ctx.strokeStyle = can ? '#8fe0a0' : 'rgba(255,210,120,.3)'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, u.name, x + w - 12, y + 17, 15, '#ffe9c0', 'right');
+    text(ctx, u.desc, x + w - 12, y + 34, 10, '#c9a97a', 'right');
+    // what the player ALREADY OWNS, from the same function that applies it: a shop that only says
+    // what a level costs never shows a buyer that their coins changed anything.
+    // WHAT YOU HAVE, THEN WHAT YOU WOULD HAVE. A card that only printed the current value left the
+    // buyer to do the arithmetic in the two seconds before they spend 40 coins.
+    const nowStr = u.now(), nextStr = maxed ? null : u.next();
+    text(ctx, nextStr ? nowStr + ' · بعدها ' + nextStr : nowStr, x + w - 12, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.32)', 'right');
+    text(ctx, maxed ? 'خلص' : price + ' عملة', x + 16, y + 50, 11, maxed ? '#8fe0a0' : can ? '#ffd45e' : '#a08070', 'left');
+    // level pips
+    for (let p = 0; p < u.max; p++) {
+      ctx.fillStyle = p < lvl ? '#ffd45e' : 'rgba(255,255,255,.18)';
+      circle(ctx, x + 16 + p * 12, y + 17, 4); ctx.fill();
+    }
+    if (!maxed) G.buttons.push({ id: 'up:' + u.key, x, y, w, h });
+  });
+  // THE FOOTER IS PART OF THE SCREEN. The button floated on the street and the one line that says
+  // why you should spend («الترقيات بتتحفظ على جهازك») was 10px at 50% white, laid straight on the
+  // dimmed scene — the least readable thing on the screen and the only argument for buying. The
+  // same card the lose screen uses now holds the button and the note, and the note is measured
+  // against that card rather than against whatever balcony is behind it.
+  const upCard = { x: W / 2 - 148, y: 476, w: 296, h: 112 };
+  G.upCard = upCard;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, upCard.x, upCard.y, upCard.w, upCard.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  const y = 490;
+  ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y, 192, 46, 14); ctx.fill();
+  ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
+  text(ctx, 'ابدأ الموجة ' + (G.wave + 1), W / 2, y + 23, 17, '#12351d');
+  G.buttons.push({ id: 'nextwave', x: W / 2 - 96, y, w: 192, h: 46 });
+  text(ctx, 'الترقيات بتتحفظ على جهازك', W / 2, 560, 11, 'rgba(255,255,255,.74)');
+}
+
+function drawLose(ctx) {
+  dim(ctx, .72);
+  // A CARD, NOT TEXT ON THE STREET. What is behind the lose screen is whatever the last frame of
+  // the fight looked like — a burst, a flashing enemy, the wave banner still fading — and at 360 a
+  // 14px number laid straight on that is a number you have to squint at. The card is 90% opaque so
+  // the worst background still leaves the score readable, which is the only thing that matters on
+  // the screen where a player decides whether to play again.
+  // THE CARD HOLDS THE ACTIONS. It used to end at 306 while «حاول تاني» started at 298 and
+  // «الرئيسية» floated at 366 — the primary button crossed the card's own edge and the secondary one
+  // sat on the street, so the two things a player can do were the two things that looked unfinished.
+  // The card is sized from the buttons now: last button bottom (412) + 22 padding = 434.
+  const card = { x: W / 2 - 148, y: 166, w: 296, h: 268 };
+  G.loseCard = card;   // the check reads the card the renderer drew, not the one it was told about
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, card.x, card.y, card.w, card.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,170,150,.20)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, 'البلكونة وقعت!', W / 2, 190, 28, '#ff8a7a');
+  text(ctx, 'وصلت للموجة ' + G.wave, W / 2, 232, 16, '#fff');
+  text(ctx, 'نقطك: ' + G.score, W / 2, 258, 14, '#ffd45e');
+  // the run that just ended, against the best one on this device: a loss is the moment a player
+  // decides whether to play again, and «وصلت للموجة 3» alone says nothing about whether that is
+  // good. The record is written on the wave-clear screen, so beating it means this run got further
+  // than any run before it.
+  const best = Math.max(0, (typeof Store !== 'undefined' && Store.data && Store.data.best) || 0);
+  const record = G.wave > best;
+  if (best > 0 || record) {
+    // on a pill: the street behind it is busy, and a line of 12px text laid straight over a
+    // balcony rail is not readable at 360
+    const s2 = record ? 'أبعد من أي مرة قبل كده!' : ('أحسن موجة: ' + best);
+    ctx.font = FONT(12, '700');
+    const tw = ctx.measureText(s2).width;
+    ctx.fillStyle = record ? 'rgba(34,74,44,.92)' : 'rgba(24,14,30,.86)';
+    rr(ctx, W / 2 - tw / 2 - 10, 272, tw + 20, 22, 11); ctx.fill();
+    if (record) { ctx.strokeStyle = 'rgba(143,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    text(ctx, s2, W / 2, 283, 12, record ? '#bff5cd' : 'rgba(255,255,255,.72)');
+  }
+  G.buttons = [];
+  const y = 330;
+  ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 22, 192, 46, 14); ctx.fill();
+  text(ctx, 'حاول تاني', W / 2, y, 17, '#12351d');
+  G.buttons.push({ id: 'retry', x: W / 2 - 96, y: y - 22, w: 192, h: 46 });
+  const y2 = 392;
+  ctx.fillStyle = 'rgba(30,18,40,.92)'; rr(ctx, W / 2 - 96, y2 - 20, 192, 40, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.8; ctx.stroke();
+  text(ctx, 'الرئيسية', W / 2, y2, 15, '#ffe9c0');
+  G.buttons.push({ id: 'menu', x: W / 2 - 96, y: y2 - 20, w: 192, h: 40 });
+}
+
+'use strict';
+// ================= حرب البلكونات — input & loop =================
+let dragging = false, dragStart = null;
+
+function hitButton(p) {
+  if (!G.buttons) return null;
+  for (let i = G.buttons.length - 1; i >= 0; i--) {
+    const b = G.buttons[i];
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b.id;
+  }
+  return null;
+}
+
+function firstTouch() {
+  AudioKit.init(); AudioKit.resume();
+  AudioKit.musicOn = Store.data.sound !== false;
+  AudioKit.startMusic();
+}
+
+function onDown(p) {
+  firstTouch();
+  if (G.mode === 'menu') {
+    const b = hitButton(p);
+    if (b === 'play') { resetRun('camp', 1); AudioKit.sfx('ui'); }
+    else if (b === 'challenge') { resetRun('challenge', 1); AudioKit.sfx('ui'); }
+    else if (b === 'sound') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
+    return;
+  }
+  if (G.mode === 'waveclear') { G.mode = 'upgrade'; AudioKit.sfx('ui'); return; }
+  if (G.mode === 'upgrade') {
+    const b = hitButton(p);
+    if (b && b.indexOf('up:') === 0) { buyUpgrade(b.slice(3)); }
+    else if (b === 'nextwave') { startWave(G.wave + 1); }
+    return;
+  }
+  if (G.mode === 'lose') {
+    const b = hitButton(p);
+    if (b === 'retry') { resetRun(G.modeKind, 1); }
+    else if (b === 'menu') { menuCast(); }
+    return;
+  }
+  if (G.mode !== 'play') return;
+
+  // item bar
+  const bw = 74, bh = 58, gap = 6, totalW = bw * 4 + gap * 3;
+  const startX = (W - totalW) / 2, y = H - bh - 8;
+  if (p.y >= y - 6) {
+    for (let i = 0; i < 4; i++) {
+      const x = startX + i * (bw + gap);
+      if (p.x >= x - 2 && p.x <= x + bw + 2) { selectItem(i); return; }
+    }
+  }
+  // start aiming
+  dragging = true; dragStart = p;
+  updateAim(p);
+}
+
+function selectItem(i) {
+  const k = ITEM_ORDER[i];
+  if (!k) return false;
+  G.sel = k; G.tagT = 2.6; AudioKit.sfx('ui');
+  return true;
+}
+// keep throws in the upward half so aiming feels right
+function clampAngle(angle) {
+  if (angle > -0.06) return -0.06;
+  if (angle < -Math.PI + 0.06) return -Math.PI + 0.06;
+  return angle;
+}
+// the one place an aim is built, whether it came from a finger or from S.input
+function aimFrom(angle, power) {
+  const snap = aimAssist(angle, power);
+  G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
+}
+function updateAim(p) {
+  const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
+  aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(Math.hypot(dx, dy) / 150, .18, 1));
+}
+
+// aim assist: if the drag points near a neighbour, solve the shot exactly and
+// only lock when the solved path really hits — a green ring always means a hit
+function aimAssist(angle, power) {
+  const it = ITEMS[G.sel];
+  const speed = throwSpeed(it, power);
+  const g = GRAV * it.grav;
+  const hitsWith = (a, e) => {
+    let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+    for (let i = 0; i < 220; i++) {
+      vy += g * .016; x += vx * .016; y += vy * .016;
+      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) return true;
+      if (y > 520 && x < 250) return false;
+      if (y > 566 || x < 4 || x > W - 4) return false;
+    }
+    return false;
+  };
+  let best = null;
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+    const cx = e.x, cy = e.y - 52 * e.s;
+    let d = Math.abs(Math.atan2(cy - Art.ORIGIN.y, cx - Art.ORIGIN.x) - angle);
+    if (d > Math.PI) d = TAU - d;
+    if (d > .30) continue;
+    const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, cx, cy, speed);
+    if (!sol) continue;
+    for (const da of [0, .02, -.02, .04, -.04, .07, -.07, .1, -.1]) {
+      const a = sol.a + da;
+      if (hitsWith(a, e)) { if (!best || d < best.d) best = { id: e.id, d, a }; break; }
+    }
+  }
+  if (!best) return { angle, id: null, dist: 999 };
+  return { angle: best.a, id: best.id, dist: 0 };
+}
+
+function onMove(p) { if (dragging) updateAim(p); }
+
+function onUp(p) {
+  if (!dragging) return;
+  dragging = false;
+  releaseThrow();
+}
+// the one place a throw happens, whether the finger lifted or S.input said release
+function releaseThrow() {
+  if (!G.aiming) return;
+  const it = ITEMS[G.sel];
+  const speed = throwSpeed(it, G.aiming.power);
+  const a = G.aiming.angle;
+  const threw = playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
+  if (!threw) {
+    // tell the player why nothing happened instead of swallowing the drag
+    const why = G.ammo[G.sel] <= 0 ? 'خلصت!' : 'استنى لحظة';
+    popText(Art.ORIGIN.x - 26, Art.ORIGIN.y - 34, why, '#ffb3a0', 13, true);
+    G.ammoWarn = .5;
+    AudioKit.sfx('ui');
+  }
+  // the release is an action, not the absence of one: the arm has to follow through and come back
+  if (threw) G.release = { t: 0, life: .22, a };
+  if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
+  if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
+  G.aiming = null;
+}
+
+// ---------------- readable input channel ----------------
+// S.input is the same numbers a finger produces, written down where a harness can read and set
+// them. The game reads it every frame, before the step, so it is an INPUT and not a remote control:
+//   angle    radians, the direction of the drag from the hand (clamped exactly as a finger is)
+//   power    0..1, the drag distance (clamped exactly as a finger is)
+//   release  true for one frame = the finger lifted. Consumed, so it can never throw twice.
+//   select   item index 0..3, or null. The same thing a tap on the card does.
+// Nothing here jumps a stage: aiming without a release throws nothing, a release throws once, and
+// outside 'play' the channel is ignored. What it does NOT cover, on purpose: the menu buttons, the
+// shop, «كمّل للموجة», retry. Those are decisions, not input, and a harness makes them the way a
+// player does. It also does not bypass the aim assist or the clamps, so it cannot aim somewhere a
+// finger could not.
+const S = window.S || (window.S = {});
+S.input = { active: false, angle: null, power: 0, release: false, select: null };
+function applyInput() {
+  const I = S.input;
+  if (!I || !I.active || G.mode !== 'play') return;
+  if (I.select !== null && I.select !== undefined) { selectItem(I.select | 0); I.select = null; }
+  if (typeof I.angle === 'number' && isFinite(I.angle)) aimFrom(clampAngle(I.angle), clamp(I.power, .18, 1));
+  if (I.release) { I.release = false; releaseThrow(); }
+}
+
+// a new run starts with nothing held: a drag that was live when the wave ended must not survive it,
+// and the channel starts from rest too
+function resetInputState() {
+  dragging = false; dragStart = null;
+  G.aiming = null; G.lastArc = null; G.release = null;
+  if (S.input) { S.input.release = false; S.input.select = null; S.input.angle = null; S.input.power = 0; }
+}
+
+function bindInput() {
+  const cv = View.cv;
+  const getP = e => toLogical(e.clientX, e.clientY);
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); onDown(getP(e)); }, { passive: false });
+  cv.addEventListener('pointermove', e => { e.preventDefault(); onMove(getP(e)); }, { passive: false });
+  cv.addEventListener('pointerup', e => { e.preventDefault(); onUp(getP(e)); }, { passive: false });
+  cv.addEventListener('pointercancel', e => { dragging = false; G.aiming = null; });
+  cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+}
+
+// ---------------- main loop ----------------
+let lastT = 0, acc = 0, lastMenuDraw = 0;
+const STEP = 1 / 60;
+const MENU_DRAW_MS = 80;          // the menu is idle scenery: redrawing it at 60 Hz buys nothing
+// real frame rate, measured from unclamped rAF timestamps (never from the fixed step)
+const FPSM = { n: 0, t0: 0, fps: 0 };
+function frame(ts) {
+  if (!lastT) lastT = ts;
+  let dt = (ts - lastT) / 1000; lastT = ts;
+  if (FPSM.t0) { FPSM.n++; const el = ts - FPSM.t0; if (el >= 500) { FPSM.fps = Math.round(FPSM.n * 1000 / el); FPSM.n = 0; FPSM.t0 = ts; } } else { FPSM.t0 = ts; }
+  if (dt > .25) dt = .25;
+  if (G.hitStop > 0) { G.hitStop -= dt; render(); requestAnimationFrame(frame); return; }
+  acc += dt;
+  let guard = 0;
+  while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
+  // menu: keep the idle animation ticking but draw at ~12 fps instead of every frame
+  if (G.mode === 'menu') {
+    if (ts - lastMenuDraw < MENU_DRAW_MS) { requestAnimationFrame(frame); return; }
+    lastMenuDraw = ts;
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+function boot() {
+  Store.load();
+  G.up = Store.data.up;
+  initCanvas();
+  bindInput();
+  G.tut = !Store.data.tut;
+  menuCast();
+  requestAnimationFrame(frame);
+}
+window.addEventListener('load', boot);
+// build stamp: the console line and the menu footer both name the build every number is measured on
+window.__TEST = {
+  state: () => ({
+    build: typeof BUILD === 'string' ? BUILD : '?',
+    mode: G.mode, wave: G.wave, fps: FPSM.fps, hp: G.hp, maxHp: G.maxHp,
+    alive: G.enemies.filter(e => e.alive).length,
+    ammo: Object.assign({}, G.ammo), throws: G.throws, score: G.score
+  })
+};
+// two readers, two channels: the pill is for the eye, window.BUILD is for a harness that reads the
+// page without looking at it. A build that cannot be read is a build that cannot be attributed.
+try { window.BUILD = BUILD; } catch (e) { }
+try { console.log('%c حرب البلكونات ', 'background:#e2412f;color:#fff;font-weight:700', BUILD); } catch (e) { }
+
+'use strict';
+// ================= حرب البلكونات — automated playtest bot =================
+const BOT = {
+  errorAngle: .03, errorSpeed: .03,
+  chooseItem() {
+    // prefer the basic tomato (the cheapest resource in the game)
+    if ((G.ammo.tomato || 0) > 0) return 'tomato';
+    for (const k of ITEM_ORDER) if ((G.ammo[k] || 0) > 0) return k;
+    return null;
+  },
+  pickTarget() {
+    const alive = G.enemies.filter(e => e.alive);
+    if (!alive.length) return null;
+    // closest in throw-time terms: lowest hp first, then nearest
+    alive.sort((a, b) => (a.hp - b.hp) || (dist(a.x, a.y, Art.ORIGIN.x, Art.ORIGIN.y) - dist(b.x, b.y, Art.ORIGIN.x, Art.ORIGIN.y)));
+    return alive[0];
+  },
+  step() {
+    if (G.mode !== 'play') return;
+    const item = this.chooseItem();
+    if (!item) return;
+    if (G.cd[item] > 0) return;
+    if (G.shots.some(p => p.from === 'you' && p.life < .5)) return;
+    const target = this.pickTarget();
+    if (!target) return;
+    // A PLAYER DIALS THE STRENGTH WITH THE DRAG. The bot used to throw at full speed every time,
+    // and full speed is exactly what cannot hit a near balcony: the faster the throw, the flatter
+    // it flies, and past a point no angle drops it onto a close target. The bot would fire and
+    // miss for sixty seconds and die, and the cause was its own fixed strength, not the game.
+    // It now takes the weakest throw in the player's real drag range (.18 to 1.0) that lands.
+    const tx = target.x, ty = target.y - 52 * target.s;
+    let pick = null;
+    for (let p = .18; p <= 1.001; p += .05) {
+      const s = throwSpeed(ITEMS[item], p);
+      const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, tx, ty, s);
+      if (!sol) continue;
+      if (!pick || sol.err < pick.err) pick = { a: sol.a, err: sol.err, speed: s };
+      if (sol.err < 10) break;
+    }
+    if (!pick) return;
+    let a = pick.a + (R() * 2 - 1) * this.errorAngle;
+    const v = pick.speed * (1 + (R() * 2 - 1) * this.errorSpeed);
+    G.sel = item;
+    playerThrow(Math.cos(a) * v, Math.sin(a) * v);
+  }
+};
+
+function simStep() {
+  if (G.mode === 'play') BOT.step();
+  else if (G.mode === 'waveclear') G.mode = 'upgrade';
+  else if (G.mode === 'upgrade') {
+    let bought = true, guard = 0;
+    while (bought && guard++ < 12) {
+      bought = false;
+      for (const u of UPGRADES) {
+        const lvl = G.up[u.key] || 0;
+        if (lvl < u.max && G.coins >= u.cost(lvl)) { buyUpgrade(u.key); bought = true; break; }
+      }
+    }
+    startWave(G.wave + 1);
+  }
+  update(STEP);
+}
+
+function simulate(opts) {
+  opts = opts || {};
+  const waves = opts.waves || 5;
+  const maxSteps = (opts.maxSeconds || 90) * 60;
+  G.up = { power: 0, ammo: 0, hp: 0, crit: 0 };
+  resetRun(opts.mode || 'camp', 1);
+  const report = { waves: [], won: 0, startedAt: new Date().toISOString() };
+  let guard = 0;
+  while (G.wave <= waves && guard < 400000) {
+    const startWaveNo = G.wave;
+    let steps = 0;
+    while (G.mode === 'play' && steps < maxSteps) { BOT.step(); update(STEP); steps++; guard++; }
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d1436">
+<meta name="description" content="حرب البلكونات — لعبة مصرية كرتونية: جيران بيترموا حاجات من بلكونة لبلكونة">
+<title>حرب البلكونات — BALCONY WAR</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%23e2412f%22%2F%3E%3Ccircle%20cx%3D%2226%22%20cy%3D%2230%22%20r%3D%2213%22%20fill%3D%22%23ff6b52%22%20stroke%3D%22%232a1a16%22%20stroke-width%3D%224%22%2F%3E%3Cpath%20d%3D%22M20%2018l6%204%206-4%22%20stroke%3D%22%233f9e42%22%20stroke-width%3D%225%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3Crect%20x%3D%2242%22%20y%3D%2224%22%20width%3D%228%22%20height%3D%2226%22%20rx%3D%224%22%20fill%3D%22%232f7fd4%22%20stroke%3D%22%232a1a16%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E">
+<style>*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#0d0a14;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+const BUILD = "r60 · 11:30";
+'use strict';
+// ================= حرب البلكونات — core utils =================
+const W = 360, H = 640;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+// ONE TAP FOR GAMEPLAY RANDOMNESS.
+// With ?seed=N in the URL the tap is a seeded xorshift, so the whole run — enemies, spreads, crit
+// rolls, the bot's own error — is reproducible from the link alone. Without the parameter the tap
+// is Math.random and every player gets their own game. Nothing on the render or audio path may
+// call R(): those use vrnd(), because a frame drawn is not a number taken, and a browser that
+// draws 60 frames a second would otherwise walk the gameplay stream away from the harness.
+let _gs = 0, _seeded = false;
+function seedGame(s) { _gs = ((s >>> 0) || 1); _seeded = true; return _gs; }
+function seeded() { return _seeded; }
+(function () {
+  try {
+    const q = new URLSearchParams((typeof location !== 'undefined' && location.search) || '');
+    const raw = q.get('seed');
+    if (raw !== null && raw !== '') seedGame(parseInt(raw, 10) || 1);
+  } catch (e) { /* no URL: normal play */ }
+})();
+const R = () => {
+  if (!_seeded) return Math.random();
+  _gs ^= _gs << 13; _gs ^= _gs >>> 17; _gs ^= _gs << 5; _gs >>>= 0;
+  return _gs / 4294967296;
+};
+const rand = (a = 1, b = 0) => b + R() * (a - b);
+const randi = (a, b) => Math.floor(rand(b + 1, a));
+const pick = arr => arr[Math.floor(R() * arr.length)];
+// A SECOND, SEPARATE STREAM FOR ANYTHING THAT IS NOT GAMEPLAY: the camera shake, the audio noise
+// beds, the music note choice. They must never draw from Math.random, because anything on the
+// render or audio path that consumes the gameplay stream makes a browser run and a headless run
+// disagree — the browser draws frames and takes numbers, the harness does not, and then every
+// number measured in the browser is a number about a different world.
+// (crazy-cairo found this the hard way: two Math.random calls in its camera-shake code.)
+let _vseed = 0x9e3779b9;
+const vrnd = () => {
+  _vseed ^= _vseed << 13; _vseed ^= _vseed >>> 17; _vseed ^= _vseed << 5; _vseed >>>= 0;
+  return _vseed / 4294967296;
+};
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+const COL = {
+  sky1: '#2a1a4a', sky2: '#7a3f6d', sky3: '#f0a35e',
+  wallA: '#e8c9a0', wallB: '#d7b083', wallC: '#c69a6d',
+  wallD: '#a87c58', shadow: 'rgba(60,30,20,.22)',
+  ink: '#2a1a16', rail: '#6b4630', railHi: '#8d6040',
+  tile: '#c9553f', tile2: '#a8442f',
+  tomato: '#e33b2e', tomato2: '#ff6b52', leaf: '#3f9e42',
+  slipper: '#2f7fd4', slipper2: '#1d5fa8',
+  water: '#63c9f0', water2: '#2b9fd0',
+  egg: '#fdf6e6', egg2: '#e8dcc2',
+  sand: '#f2c56b', sand2: '#e0a94f',
+  win: '#ffd75e', winOff: '#3a2b3f',
+  skin1: '#f3c39a', skin2: '#d9a273', skin3: '#a97246',
+  gold: '#ffd45e', red: '#e2412f', green: '#4caf50', purple: '#8a4dbf'
+};
+
+// ---------------- audio (fully synthesized, no files) ----------------
+const AudioKit = {
+  ctx: null, master: null, musicOn: true, musicTimer: null, step: 0,
+  init() {
+    try {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = .5;
+      this.master.connect(this.ctx.destination);
+    } catch (e) { this.ctx = null; this.master = null; }
+  },
+  resume() { try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { } },
+  tone(freq, dur, type = 'sine', vol = .25, slideTo = null, delay = 0) {
+    if (!this.ctx) return;
+    try {
+    const t0 = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + .012);
+    g.gain.exponentialRampToValueAtTime(.0008, t0 + dur);
+    o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + dur + .03);
+    } catch (e) { }
+  },
+  noise(dur, vol = .2, hp = 900, delay = 0) {
+    if (!this.ctx) return;
+    try {
+    const t0 = this.ctx.currentTime + delay;
+    const n = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (vrnd() * 2 - 1) * (1 - i / n);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t0);
+    } catch (e) { }
+  },
+  sfx(name) {
+    if (!this.ctx) return;
+    try {
+    switch (name) {
+      case 'throw': this.tone(520, .12, 'triangle', .16, 240); this.noise(.1, .08, 1400); break;
+      case 'splat': this.noise(.16, .22, 500); this.tone(160, .1, 'sawtooth', .1, 90); break;
+      case 'hit': this.tone(320, .09, 'square', .14, 180); this.noise(.09, .1, 800); break;
+      case 'ko': this.tone(220, .3, 'square', .16, 70); this.noise(.22, .14, 300); break;
+      case 'egg': this.noise(.13, .16, 1200); this.tone(700, .08, 'sine', .12, 400); break;
+      case 'bounce': this.tone(880, .06, 'triangle', .1, 660); break;
+      case 'ui': this.tone(660, .07, 'sine', .12, 880); break;
+      case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, .22, 'triangle', .18, null, i * .1)); break;
+      case 'lose': [392, 330, 262, 196].forEach((f, i) => this.tone(f, .3, 'sawtooth', .13, null, i * .12)); break;
+      case 'hurt': this.tone(150, .18, 'sawtooth', .18, 60); this.noise(.18, .12, 400); break;
+      case 'coin': this.tone(1046, .07, 'square', .1); this.tone(1568, .1, 'square', .09, null, .06); break;
+      case 'boom': this.noise(.35, .3, 200); this.tone(90, .3, 'sawtooth', .2, 40); break;
+    }
+  } catch (e) { }
+  },
+  startMusic() {
+    if (!this.ctx || this.musicTimer) return;
+    const scale = [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 523.25, 587.33];
+    const bass = [146.83, 146.83, 155.56, 146.83];
+    const tick = () => {
+      try {
+      if (!this.musicOn) { this.musicTimer = setTimeout(tick, 320); return; }
+      const s = this.step++ % 16;
+      if (s % 4 === 0) this.tone(bass[(this.step >> 2) % 4], .34, 'triangle', .1);
+      if (s % 2 === 0) {
+        if (s % 8 === 0) this.tone(105, .1, 'sine', .16, 60);
+        else this.noise(.04, .06, 2200);
+      }
+      if (vrnd() < .55) {
+        const n = scale[Math.floor(vrnd() * scale.length)];
+        this.tone(n, .22, 'triangle', .055);
+      }
+      } catch (e) { }
+      this.musicTimer = setTimeout(tick, 165);
+    };
+    tick();
+  },
+  stopMusic() { if (this.musicTimer) { clearTimeout(this.musicTimer); this.musicTimer = null; } }
+};
+
+// ---------------- persistence ----------------
+const SAVE_KEY = 'balconywar_ar_v1';
+const Store = {
+  data: { coins: 0, best: 0, up: { power: 0, ammo: 0, hp: 0, crit: 0 }, sound: true },
+  load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) { const d = JSON.parse(raw); Object.assign(this.data, d); this.data.up = Object.assign({ power: 0, ammo: 0, hp: 0, crit: 0 }, d.up || {}); }
+    } catch (e) { }
+    return this.data;
+  },
+  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { } }
+};
+
+// ---------------- drawing helpers ----------------
+function rr(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.closePath(); }
+function ell(ctx, x, y, rx, ry, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.closePath(); }
+function ellPath(ctx, x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.closePath(); }
+function inkStroke(ctx, w = 3, c = COL.ink) { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); }
+const FONT = (size, weight = '700') => `${weight} ${size}px "Noto Sans Arabic", "Droid Arabic Naskh", Tahoma, "Segoe UI", sans-serif`;
+function text(ctx, str, x, y, size, color = '#fff', align = 'center', weight = '700', stroke = true) {
+  ctx.font = FONT(size, weight);
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke) { ctx.lineWidth = Math.max(2, size * .18); ctx.strokeStyle = 'rgba(30,14,20,.85)'; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y); }
+  ctx.fillStyle = color; ctx.fillText(str, x, y);
+}
+
+'use strict';
+// ================= حرب البلكونات — art (all drawn in code) =================
+const Art = {};
+
+// ---------- shared body helpers ----------
+function limb(ctx, x1, y1, x2, y2, w, color) {
+  ctx.strokeStyle = COL.ink; ctx.lineWidth = w + 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+function eye(ctx, x, y, r, look = 0, blink = 0) {
+  if (blink) { ctx.strokeStyle = COL.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.stroke(); return; }
+  ctx.fillStyle = '#fff'; ell(ctx, x, y, r, r * 1.08); ctx.fill();
+  ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = '#231a1a'; circle(ctx, x + look * r * .32, y + r * .1, r * .48); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; circle(ctx, x + look * r * .32 - r * .16, y - r * .2, r * .17); ctx.fill();
+}
+function shoe(ctx, x, y, s, color = '#8a5a3a') {
+  ctx.fillStyle = color; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6;
+  ell(ctx, x, y - 2 * s, 7 * s, 3.6 * s); ctx.fill(); ctx.stroke();
+}
+
+// ---------- pain faces ----------
+// drawn inside the sprite's own space, so a face rides the shove and the fall with the body
+const FACE = {
+  umm: { dx: 4.6, y: -92.5, r: 3.1, skin: '#f0c6dd', mouth: null },
+  sayed: { dx: 6, y: -104, r: 3.6, skin: COL.skin1, mouth: null },
+  kid: { dx: 4.6, y: -66, r: 3.2, skin: COL.skin1, mouth: -59.5 },
+  boss: { dx: 7, y: -106, r: 3.6, skin: COL.skin1, mouth: null }
+};
+// st: 'hurt' = screwed shut, brows down, mouth open; 'ko' = X eyes
+function hitFace(ctx, f, st) {
+  const ko = st === 'ko';
+  // clear the open eyes first: the shut ones have to replace them, not sit on top
+  ctx.fillStyle = f.skin;
+  ell(ctx, 0, f.y, f.dx + f.r * 1.9, f.r * 2.1); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = COL.ink; ctx.lineWidth = Math.max(2.1, f.r * .72);
+  for (const sgn of [-1, 1]) {
+    const cx = sgn * f.dx, k = f.r * 1.2;
+    ctx.beginPath();
+    if (ko) {
+      ctx.moveTo(cx - k, f.y - k); ctx.lineTo(cx + k, f.y + k);
+      ctx.moveTo(cx + k, f.y - k); ctx.lineTo(cx - k, f.y + k);
+    } else {
+      ctx.moveTo(cx - sgn * k, f.y - k); ctx.lineTo(cx + sgn * k * .5, f.y); ctx.lineTo(cx - sgn * k, f.y + k);
+    }
+    ctx.stroke();
+  }
+  if (ko) return;
+  // brows pulled down toward the nose
+  ctx.strokeStyle = '#3b2418'; ctx.lineWidth = Math.max(1.9, f.r * .62);
+  ctx.beginPath();
+  ctx.moveTo(-f.dx - f.r, f.y - f.r * 2.6); ctx.lineTo(-f.dx * .3, f.y - f.r * 1.5);
+  ctx.moveTo(f.dx + f.r, f.y - f.r * 2.6); ctx.lineTo(f.dx * .3, f.y - f.r * 1.5);
+  ctx.stroke();
+  if (f.mouth != null) {
+    ctx.fillStyle = '#3a1116';
+    ell(ctx, 0, f.mouth, f.r * 1.25, f.r * 1.6); ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#c0505f';
+    ell(ctx, 0, f.mouth + f.r * .8, f.r * .72, f.r * .5); ctx.fill();
+  }
+}
+
+// ---------- Umm Fatma: niqab, purple ----------
+Art.ummFatma = (ctx, x, y, s, t, st) => {
+  const bob = Math.sin(t * 3.1) * 1.5 * s;
+  const sway = Math.sin(t * 2.1) * .03;
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s); ctx.rotate(sway);
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24, 6); ctx.fill();
+  // slippers
+  ctx.fillStyle = '#6b4a2f'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  ell(ctx, -8, -2, 6, 3); ctx.fill(); ctx.stroke();
+  ell(ctx, 8, -2, 6, 3); ctx.fill(); ctx.stroke();
+  // dress (purple galabeya)
+  ctx.beginPath();
+  ctx.moveTo(-13, -16); ctx.quadraticCurveTo(-19, -50, -12, -72);
+  ctx.lineTo(12, -72); ctx.quadraticCurveTo(19, -50, 13, -16);
+  ctx.quadraticCurveTo(0, -11, -13, -16); ctx.closePath();
+  ctx.fillStyle = '#8a4dbf'; ctx.fill(); inkStroke(ctx, 3);
+  // hem + front panel
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(ctx, -4, -70, 8, 52, 4); ctx.fill();
+  ctx.fillStyle = '#6d38a0'; rr(ctx, -14, -22, 28, 6, 3); ctx.fill();
+  // floral dots
+  ctx.fillStyle = '#e0c4f5';
+  for (let i = 0; i < 6; i++) { circle(ctx, -9 + (i % 2) * 18, -60 + Math.floor(i / 2) * 15, 2); ctx.fill(); }
+  // arms. When she is hit the left arm is drawn last instead, over the veil: her tell is a
+  // gesture, because a niqab has no expression to animate.
+  const up = st === 'throw' ? 1 : 0;
+  const hurt = st === 'hurt' ? 1 : 0;
+  if (!hurt) limb(ctx, -11, -66, -20, -44, 6.5, '#8a4dbf');
+  limb(ctx, 11, -66, 20, -50 - up * 22, 6.5, '#8a4dbf');
+  // hand + rolling pin
+  ctx.save(); ctx.translate(20, -50 - up * 22); ctx.rotate(-.2 - up * .5);
+  ctx.fillStyle = COL.skin2; circle(ctx, 0, 0, 4); ctx.fill();
+  ctx.fillStyle = '#c98b4b'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  rr(ctx, -3, -17, 6, 30, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#a86f38'; rr(ctx, -5.5, -21, 11, 6, 3); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // shoulders drape
+  ctx.fillStyle = '#5f2a86';
+  ctx.beginPath(); ctx.moveTo(-15, -70); ctx.quadraticCurveTo(0, -78, 15, -70);
+  ctx.quadraticCurveTo(10, -60, 0, -58); ctx.quadraticCurveTo(-10, -60, -15, -70); ctx.closePath();
+  ctx.fill(); inkStroke(ctx, 2.4);
+  // head (niqab) — on a hit the whole head whips on the neck: a scarf is a shape, so a shape is
+  // what carries the hit at 50 px. Rotating about the feet would swing the body instead.
+  ctx.save();
+  if (hurt) { ctx.translate(0, -74); ctx.rotate(-.22); ctx.translate(0, 74); ctx.translate(-3, 2); }
+  ctx.beginPath();
+  ctx.moveTo(-14, -78); ctx.quadraticCurveTo(-18, -104, 0, -108);
+  ctx.quadraticCurveTo(18, -104, 14, -78);
+  ctx.quadraticCurveTo(8, -72, 0, -74); ctx.quadraticCurveTo(-8, -72, -14, -78);
+  ctx.closePath(); ctx.fillStyle = '#4a1f6b'; ctx.fill(); inkStroke(ctx, 3);
+  // face veil
+  ctx.fillStyle = '#38154f';
+  ctx.beginPath(); ctx.moveTo(-11, -98); ctx.quadraticCurveTo(0, -103, 11, -98);
+  ctx.quadraticCurveTo(9, -80, 0, -78); ctx.quadraticCurveTo(-9, -80, -11, -98); ctx.closePath(); ctx.fill();
+  // eye slit
+  ctx.fillStyle = '#f0c6dd'; rr(ctx, -10, -96, 20, 7, 3.5); ctx.fill();
+  if (st === 'ko') hitFace(ctx, FACE.umm, st);
+  else if (hurt) {
+    // the pale slit is covered first: drawing shut lids over an open slit leaves a bright stripe
+    ctx.fillStyle = '#38154f'; rr(ctx, -10.5, -96.5, 21, 8, 4); ctx.fill();
+    // the slit narrows to a line: enough to say «that hurt» without inventing a face behind a veil
+    ctx.fillStyle = '#2a0f22'; rr(ctx, -9.5, -94.5, 19, 2.6, 1.3); ctx.fill();
+    ctx.strokeStyle = '#2a0f22'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-8, -100); ctx.lineTo(-2, -97.5); ctx.moveTo(8, -100); ctx.lineTo(2, -97.5); ctx.stroke();
+  }
+  else {
+    eye(ctx, -4.6, -92.5, 3.1, 1); eye(ctx, 4.6, -92.5, 3.1, 1);
+    ctx.strokeStyle = '#2a0f22'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-8, -99); ctx.lineTo(-2, -97.5); ctx.moveTo(8, -99); ctx.lineTo(2, -97.5); ctx.stroke();
+  }
+  // scarf tail — flicked out by the blow, so the silhouette gains a shape that was not there
+  ctx.fillStyle = '#4a1f6b'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(11, -96);
+  if (hurt) ctx.quadraticCurveTo(31, -105, 27, -82);   // a flag out to the right: the head is round,
+                                                        // so rotating it changes nothing at 50 px;
+                                                        // the tail leaving the head is what shows
+  else ctx.quadraticCurveTo(20, -86, 15, -68);
+  ctx.quadraticCurveTo(10, -78, 7, -90); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();   // end of the head jolt
+  // her hand comes up to the veil: the gesture, drawn after the head so it reads on top of it
+  if (hurt) {
+    // the hand has to break the outline, not sit inside it: a dot on the veil is not a gesture
+    limb(ctx, -12, -66, -19, -83, 7, '#8a4dbf');
+    ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+    circle(ctx, -16, -87, 5.4); ctx.fill(); ctx.stroke();
+    // fingers, so it is a hand and not a ball
+    ctx.fillStyle = COL.skin2;
+    for (let i = 0; i < 2; i++) { circle(ctx, -18 + i * 4, -92, 2.2); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.restore();
+};
+
+// ---------- Uncle Sayed the doorman ----------
+Art.sayed = (ctx, x, y, s, t, st) => {
+  const bob = Math.sin(t * 3.7 + 1) * 1.4 * s;
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24, 6); ctx.fill();
+  shoe(ctx, -9, 0, 1, '#5a3a22'); shoe(ctx, 9, 0, 1, '#5a3a22');
+  // galabeya
+  ctx.beginPath();
+  ctx.moveTo(-13, -22); ctx.quadraticCurveTo(-18, -62, -15, -84);
+  ctx.lineTo(15, -84); ctx.quadraticCurveTo(18, -62, 13, -22);
+  ctx.quadraticCurveTo(0, -16, -13, -22); ctx.closePath();
+  ctx.fillStyle = '#dfe9ef'; ctx.fill(); inkStroke(ctx, 3);
+  ctx.strokeStyle = '#a9bcc7'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(0, -24); ctx.stroke();
+  // belt / keys ring
+  ctx.fillStyle = '#8a6a45'; rr(ctx, -13, -58, 26, 5, 2); ctx.fill(); inkStroke(ctx, 1.8);
+  const armUp = st === 'throw' ? -1 : 0;
+  limb(ctx, -14, -76, -24, -56, 6, '#dfe9ef');
+  limb(ctx, 14, -76, 25, -56 + armUp * 26, 6, '#dfe9ef');
+  // keys in hand
+  ctx.save(); ctx.translate(25, -56 + armUp * 26); ctx.rotate(-.4 + armUp * .5);
+  ctx.strokeStyle = '#d9c26a'; ctx.lineWidth = 2.6;
+  circle(ctx, 0, 0, 4); ctx.stroke();
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo((i - 1) * 4, 11); ctx.stroke(); }
+  ctx.restore();
+  // head
+  ctx.fillStyle = COL.skin2; rr(ctx, -5, -88, 10, 8, 3); ctx.fill();
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 3;
+  ell(ctx, 0, -104, 16, 17); ctx.fill(); ctx.stroke();
+  // ears
+  ctx.fillStyle = COL.skin2; circle(ctx, -16, -103, 4); ctx.fill(); ctx.stroke();
+  circle(ctx, 16, -103, 4); ctx.fill(); ctx.stroke();
+  // cap (طاقية)
+  ctx.fillStyle = '#2f7fd4';
+  ctx.beginPath(); ctx.arc(0, -110, 15.5, Math.PI, TAU); ctx.closePath(); ctx.fill(); inkStroke(ctx, 3);
+  ctx.fillStyle = '#2569b0'; rr(ctx, -16, -112, 32, 5, 2.5); ctx.fill(); inkStroke(ctx, 2);
+  // eyes + brows
+  if (st === 'ko') hitFace(ctx, FACE.sayed, st);
+  else {
+    eye(ctx, -6, -104, 3.6, 1); eye(ctx, 6, -104, 3.6, 1);
+    ctx.strokeStyle = '#3b2418'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-11, -111); ctx.lineTo(-2, -109); ctx.moveTo(11, -111); ctx.lineTo(2, -109); ctx.stroke();
+  }
+  // mustache (big)
+  ctx.fillStyle = '#4a2f1c';
+  ctx.beginPath(); ctx.moveTo(-11, -95); ctx.quadraticCurveTo(-5, -99, 0, -95);
+  ctx.quadraticCurveTo(5, -99, 11, -95); ctx.quadraticCurveTo(6, -89, 0, -92);
+  ctx.quadraticCurveTo(-6, -89, -11, -95); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.4; ctx.stroke();
+  // mouth shout
+  if (st === 'throw') { ctx.fillStyle = '#8c2b2b'; ell(ctx, 0, -88, 4, 3); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+};
+
+// ---------- the shop kid (red hoodie) ----------
+Art.shopKid = (ctx, x, y, s, t, st) => {
+  const bob = Math.sin(t * 4.6) * 2 * s;
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 18, 5); ctx.fill();
+  // sneakers
+  ctx.fillStyle = '#f2f2f2'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.4;
+  rr(ctx, -12, -7, 10, 7, 3); ctx.fill(); ctx.stroke();
+  rr(ctx, 2, -7, 10, 7, 3); ctx.fill(); ctx.stroke();
+  // shorts
+  ctx.fillStyle = '#2f4d8f'; ctx.beginPath();
+  ctx.moveTo(-10, -26); ctx.lineTo(10, -26); ctx.lineTo(11, -8); ctx.lineTo(1, -8);
+  ctx.lineTo(0, -18); ctx.lineTo(-1, -8); ctx.lineTo(-11, -8); ctx.closePath(); ctx.fill(); inkStroke(ctx, 2.6);
+  // hoodie
+  ctx.beginPath(); ctx.moveTo(-11, -50); ctx.quadraticCurveTo(-14, -32, -10, -24);
+  ctx.lineTo(10, -24); ctx.quadraticCurveTo(14, -32, 11, -50);
+  ctx.quadraticCurveTo(0, -55, -11, -50); ctx.closePath();
+  ctx.fillStyle = '#e2412f'; ctx.fill(); inkStroke(ctx, 2.8);
+  ctx.fillStyle = '#b62f20'; rr(ctx, -8, -26, 16, 4, 2); ctx.fill();
+  // hood behind neck
+  ctx.fillStyle = '#c8372a'; ell(ctx, 0, -50, 10, 5); ctx.fill(); inkStroke(ctx, 2.2);
+  const armUp = st === 'throw' ? -1 : 0;
+  limb(ctx, -11, -46, -20, -32, 5.5, '#e2412f');
+  limb(ctx, 11, -46, 21, -34 + armUp * 24, 5.5, '#e2412f');
+  // can in hand
+  ctx.save(); ctx.translate(21, -34 + armUp * 24); ctx.rotate(-.3 + armUp * .4);
+  ctx.fillStyle = '#8fc73e'; rr(ctx, -3, -7, 6, 14, 2); ctx.fill(); inkStroke(ctx, 1.8);
+  ctx.restore();
+  // head
+  ctx.fillStyle = COL.skin2; rr(ctx, -4, -55, 8, 6, 3); ctx.fill();
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.8;
+  ell(ctx, 0, -66, 13, 13); ctx.fill(); ctx.stroke();
+  // spiky hair
+  ctx.fillStyle = '#2a1a16';
+  ctx.beginPath(); ctx.moveTo(-13, -70);
+  for (let i = 0; i < 5; i++) { ctx.lineTo(-11 + i * 5.5, -84 - (i % 2) * 4); ctx.lineTo(-8 + i * 5.5, -70); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (st === 'ko') hitFace(ctx, FACE.kid, st);
+  else {
+    eye(ctx, -4.6, -66, 3.2, 1); eye(ctx, 4.6, -66, 3.2, 1);
+    ctx.strokeStyle = '#3b2418'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-8, -73); ctx.lineTo(-2, -71); ctx.moveTo(8, -73); ctx.lineTo(2, -71); ctx.stroke();
+    // cheeky grin
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(0, -62, 5, .2, Math.PI - .2); ctx.stroke();
+  }
+  ctx.restore();
+};
+
+// ---------- boss: the shop owner ----------
+Art.boss = (ctx, x, y, s, t, st) => {
+  const bob = Math.sin(t * 2.4 + 2) * 1.8 * s;
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 30, 7); ctx.fill();
+  shoe(ctx, -11, 0, 1.2, '#4b2f1a'); shoe(ctx, 11, 0, 1.2, '#4b2f1a');
+  // big galabeya belly
+  ctx.beginPath(); ctx.moveTo(-15, -24); ctx.quadraticCurveTo(-26, -58, -18, -86);
+  ctx.lineTo(18, -86); ctx.quadraticCurveTo(26, -58, 15, -24);
+  ctx.quadraticCurveTo(0, -18, -15, -24); ctx.closePath();
+  ctx.fillStyle = '#f4f0e2'; ctx.fill(); inkStroke(ctx, 3);
+  // vest
+  ctx.fillStyle = '#7a5a3a';
+  ctx.beginPath(); ctx.moveTo(-16, -84); ctx.lineTo(-4, -84); ctx.lineTo(-6, -46); ctx.lineTo(-18, -52); ctx.closePath(); ctx.fill(); inkStroke(ctx, 2);
+  ctx.beginPath(); ctx.moveTo(16, -84); ctx.lineTo(4, -84); ctx.lineTo(6, -46); ctx.lineTo(18, -52); ctx.closePath(); ctx.fill(); inkStroke(ctx, 2);
+  const armUp = st === 'throw' ? -1 : 0;
+  limb(ctx, -17, -80, -30, -58, 7, '#f4f0e2');
+  limb(ctx, 17, -80, 30, -58 + armUp * 26, 7, '#f4f0e2');
+  // watermelon in hand
+  ctx.save(); ctx.translate(30, -58 + armUp * 26); ctx.rotate(.2 + armUp * .3);
+  ctx.fillStyle = '#2f8f3f'; ell(ctx, 0, 0, 13, 9); ctx.fill(); inkStroke(ctx, 2.4);
+  ctx.strokeStyle = '#1d6b2c'; ctx.lineWidth = 1.8;
+  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * 6, -8); ctx.quadraticCurveTo(i * 8, 0, i * 6, 8); ctx.stroke(); }
+  ctx.restore();
+  ctx.fillStyle = COL.skin2; rr(ctx, -6, -90, 12, 8, 3); ctx.fill();
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 3;
+  ell(ctx, 0, -106, 18, 18); ctx.fill(); ctx.stroke();
+  // tarboosh
+  ctx.fillStyle = '#c0392b'; rr(ctx, -11, -128, 22, 15, 3); ctx.fill(); inkStroke(ctx, 2.6);
+  ctx.strokeStyle = '#2a1a16'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, -114); ctx.lineTo(9, -114); ctx.stroke();
+  if (st === 'ko') hitFace(ctx, FACE.boss, st);
+  else {
+    eye(ctx, -7, -106, 3.6, 1); eye(ctx, 7, -106, 3.6, 1);
+    ctx.strokeStyle = '#3b2418'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-13, -113); ctx.lineTo(-3, -111); ctx.moveTo(13, -113); ctx.lineTo(3, -111); ctx.stroke();
+  }
+  ctx.fillStyle = '#4a2f1c';
+  ctx.beginPath(); ctx.moveTo(-13, -96); ctx.quadraticCurveTo(-6, -101, 0, -96);
+  ctx.quadraticCurveTo(6, -101, 13, -96); ctx.quadraticCurveTo(6, -88, 0, -92);
+  ctx.quadraticCurveTo(-6, -88, -13, -96); ctx.closePath(); ctx.fill();
+  ctx.restore();
+};
+
+// ---------- player seen from behind ----------
+Art.player = (ctx, x, y, s, t, aiming, itemType) => {
+  const breathe = Math.sin(t * 2.6) * 1.2;
+  // his flinch, seen from behind: there is no face to screw up, so the tell is the silhouette —
+  // he hunches (wider and shorter), staggers away from the blow and ducks his head into his shoulders
+  const hz = (typeof G !== 'undefined' && G.hurtT > 0) ? Math.min(1, G.hurtT / .30) : 0;
+  const hdir = (typeof G !== 'undefined' && G.hurtDir) ? G.hurtDir : 1;
+  // the arm is drawn FIRST, in world space, so the body covers the part of it that passes behind
+  // his head and back: a back view has the arm behind the shoulder, not across the face
+  // The arm is drawn in WORLD space, after the body's transform is dropped, because the hand has
+  // to be exactly where the throw leaves from. Measured before this change: the drawn hand sat a
+  // mean 37 px from Art.ORIGIN — the item appeared in the hand and then left from a point half a
+  // character above it, and the aim arc started there too. A throwing game cannot have two hands.
+  const rel = (typeof G !== 'undefined' && G.release) ? Math.max(0, 1 - G.release.t / G.release.life) : 0;
+  const relEase = rel * rel;                       // fast out of the hand, slow back to rest
+  const kk = 1 - rel, ease = kk * kk * (3 - 2 * kk);
+  let a = 3.05;
+  if (aiming) a = aiming.angle;
+  else if (rel > 0) {
+    let d = 3.05 - G.release.a;
+    while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+    a = G.release.a + d * ease;
+  }
+  const pw = aiming ? aiming.power : (rel > 0 ? .55 : 0);
+  // NO ctx.restore() HERE. When the arm was drawn after the body it had to drop the body's
+  // transform first; now it is drawn before the body's save(), so a restore at this point pops the
+  // RENDERER's state instead — which threw the whole HUD into the wrong coordinate space for two
+  // builds (r34, r35) while every crop of the player still looked perfect.
+  // the shoulder follows the flinch, so the arm stays attached to a body that moved. It is the
+  // LEFT shoulder: the release point sits above and just left of his head, and an arm drawn from
+  // the right shoulder crosses the head to reach it
+  const shx = x + s * (hz * 6 * hdir + (1 + .06 * hz) * -12);
+  const shy = y + s * ((1 - .09 * hz) * -52);
+  // hand on the release point, pushed along the aim during the follow-through
+  const hx = Art.ORIGIN.x + Math.cos(a) * relEase * 9 * s;
+  const hy = Art.ORIGIN.y + Math.sin(a) * relEase * 9 * s;
+  // TWO BONES, FIXED LENGTHS. The hand is a target, not a stretch: the upper arm and the forearm
+  // keep their length and the elbow bends to reach. Before this the "elbow" was a midpoint pushed
+  // sideways, so the limb grew 7.6 px (17% of a 45 px arm) through the follow-through — an arm that
+  // changes length reads as reaching, not throwing.
+  // HEADROOM: max reach is L1+L2 = 50.40 px. The longest shoulder-to-hand distance any pose has
+  // asked for is 47.44 (the flinch), so 2.96 px are spare. A pose that needs more than 50.40 will
+  // clamp silently — the hand will sit short of Art.ORIGIN and nothing will warn. If that happens,
+  // lengthen the bones here rather than removing the clamp.
+  const L1 = 28 * s, L2 = 32 * s;                  // upper arm, forearm
+  const dx = hx - shx, dy = hy - shy;
+  const d0 = Math.max(.001, Math.hypot(dx, dy));
+  const d = Math.min(d0, (L1 + L2) * .998);        // out of reach: stay straight, never stretch
+  const ux = dx / d0, uy = dy / d0;
+  const ca = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, L1 * L1 - ca * ca));
+  // the elbow sits on the outside of the arm — away from his head, which is to the right of the
+  // release point. Chosen by position, not by angle, so it cannot pop as the aim swings.
+  const e1x = shx + ux * ca - uy * hh, e1y = shy + uy * ca + ux * hh;
+  const e2x = shx + ux * ca + uy * hh, e2y = shy + uy * ca - ux * hh;
+  const ex = Math.min(e1x, e2x), ey = (e1x <= e2x ? e1y : e2y);
+  limb(ctx, shx, shy, ex, ey, 11 * s, '#1f6b4a');   // sleeve = upper arm
+  ctx.fillStyle = '#1f6b4a'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  circle(ctx, ex, ey, 5.6 * s); ctx.fill(); ctx.stroke();  // the elbow itself, so the bend reads
+  limb(ctx, ex, ey, hx, hy, 8 * s, COL.skin2);      // forearm
+  if (typeof window !== 'undefined') window.__ARM = { shx, shy, ex, ey, hx, hy, L1, L2, d0, rel };
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  circle(ctx, hx, hy, 4.6 * s); ctx.fill(); ctx.stroke();
+  // the hand is empty for the first part of the follow-through: the item just left it
+  if (itemType && rel < .45) Art.item(ctx, itemType, hx, hy, .95 * s, t * 2.4);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  if (hz > 0) { ctx.translate(hz * 6 * hdir, 0); ctx.scale(1 + .06 * hz, 1 - .09 * hz); }
+  ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26, 7); ctx.fill();
+  // torso (back view, green shirt)
+  ctx.beginPath();
+  ctx.moveTo(-23, -2); ctx.quadraticCurveTo(-26, -40, -17, -56);
+  ctx.lineTo(17, -56); ctx.quadraticCurveTo(26, -40, 23, -2);
+  ctx.quadraticCurveTo(0, 6, -23, -2); ctx.closePath();
+  ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
+  // shirt shading + seam
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -20, -52, 9, 44, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(10,50,35,.55)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, -52); ctx.lineTo(0, -6); ctx.stroke();
+  // collar + shoulder seams
+  ctx.fillStyle = '#2a8a60'; ell(ctx, 0, -54, 12, 5.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(10,50,35,.5)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(-14, -50); ctx.quadraticCurveTo(-8, -46, -3, -48); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(14, -50); ctx.quadraticCurveTo(8, -46, 3, -48); ctx.stroke();
+  // neck + head
+  // the head ducks into the shoulders on a hit: the gap between head and collar closes, which is
+  // a shape the eye can catch at 360 even though the face is turned away
+  const duck = hz * 7;
+  ctx.fillStyle = COL.skin3; rr(ctx, -6, -66 + breathe * .2 + duck * .5, 12, 12 - duck * .5, 4); ctx.fill();
+  ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 3;
+  ell(ctx, 0, -84 + breathe * .2 + duck, 16.5, 17.5); ctx.fill(); ctx.stroke();
+  // back of head hair (with a few strands so it reads as hair, not a helmet)
+  ctx.fillStyle = '#2a1a16';
+  ctx.beginPath(); ctx.arc(0, -84 + breathe * .2 + duck, 16.9, Math.PI * 1.1, Math.PI * 1.9); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-14, -80 + duck); ctx.quadraticCurveTo(0, -97 + duck, 14, -80 + duck);
+  ctx.quadraticCurveTo(0, -87 + duck, -14, -80 + duck); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.85)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(-8, -95); ctx.quadraticCurveTo(-10, -88, -9, -82); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -98); ctx.quadraticCurveTo(1, -90, 0, -84); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8, -95); ctx.quadraticCurveTo(10, -88, 9, -82); ctx.stroke();
+  // ear
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+  circle(ctx, 15.5, -82 + duck, 4); ctx.fill(); ctx.stroke();
+  // the body's save() is opened at line ~363 and must be closed HERE: the arm is drawn before it
+  // now, so this is the only restore in the function. Leaving it out left the player's transform
+  // on the context and the whole HUD was drawn at 0.84 scale around him, off the screen.
+  ctx.restore();
+};
+
+// ---------- items ----------
+// menu cast: you, leaning out of your own window with one arm cocked back and a tomato in it
+Art.throwerLean = (ctx, x, y, s, t) => {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(-.13);
+  const br = Math.sin(t * 2.4) * 1.4;
+  // torso, back view, green shirt
+  ctx.beginPath();
+  ctx.moveTo(-20, 4); ctx.quadraticCurveTo(-24, -34, -16, -48);
+  ctx.lineTo(16, -48); ctx.quadraticCurveTo(24, -34, 20, 4);
+  ctx.quadraticCurveTo(0, 12, -20, 4); ctx.closePath();
+  ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -17, -44, 8, 40, 4); ctx.fill();
+  ctx.fillStyle = '#2a8a60'; ell(ctx, 0, -46, 11, 5); ctx.fill();
+  // neck + head (back of head, hair)
+  ctx.fillStyle = COL.skin3; rr(ctx, -5, -58 + br * .2, 10, 12, 4); ctx.fill();
+  ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.8;
+  ell(ctx, 0, -74 + br * .2, 15, 16); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2a1a16';
+  ctx.beginPath(); ctx.arc(0, -74 + br * .2, 15.4, Math.PI * 1.06, Math.PI * 1.94); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.8)'; ctx.lineWidth = 1.3;
+  for (const [x0, x1] of [[-7, -9], [0, 1], [7, 9]]) {
+    ctx.beginPath(); ctx.moveTo(x0, -85); ctx.quadraticCurveTo(x1, -79, x1, -72); ctx.stroke();
+  }
+  // cocked arm: shoulder -> elbow up and back -> fist holding the tomato
+  limb(ctx, 14, -44, 27, -57, 9, '#1f6b4a');
+  limb(ctx, 27, -57, 21, -73, 7, COL.skin2);
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+  circle(ctx, 21, -73, 4.4); ctx.fill(); ctx.stroke();
+  Art.item(ctx, 'tomato', 21, -82, .82, .35);
+  // left hand gripping the sill
+  limb(ctx, -14, -44, -23, -29, 7.5, '#1f6b4a');
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8;
+  circle(ctx, -24, -27, 4.2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+};
+
+Art.item = (ctx, type, x, y, s, rot = 0) => {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(rot);
+  ctx.lineWidth = 2; ctx.strokeStyle = COL.ink;
+  if (type === 'tomato') {
+    ctx.fillStyle = COL.tomato; circle(ctx, 0, 0, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = COL.tomato2; circle(ctx, -2.6, -2.6, 3.4); ctx.fill();
+    ctx.fillStyle = COL.leaf;
+    for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; ell(ctx, Math.cos(a) * 4, Math.sin(a) * 4 - 7, 4, 2, a); ctx.fill(); }
+  } else if (type === 'slipper') {
+    // top view: footprint sole + Y strap. A Y is the only shape that reads "flip-flop"
+    // at 26px, so the view (not the strap thickness) is what carries the icon.
+    ctx.save();
+    ctx.scale(1, .94);
+    const sole = () => {
+      ctx.beginPath();
+      ctx.moveTo(.6, -13.4);
+      ctx.bezierCurveTo(7.0, -13.4, 9.8, -9.0, 9.4, -3.6);
+      ctx.bezierCurveTo(9.0, 1.0, 7.2, 4.6, 6.9, 8.8);
+      ctx.bezierCurveTo(6.6, 12.6, 3.4, 13.8, 0, 13.6);
+      ctx.bezierCurveTo(-3.6, 13.8, -7.0, 12.8, -7.3, 8.8);
+      ctx.bezierCurveTo(-7.6, 4.4, -9.4, 1.0, -9.4, -3.6);
+      ctx.bezierCurveTo(-9.4, -9.4, -6.0, -13.4, .6, -13.4);
+      ctx.closePath();
+    };
+    // outsole edge (darker) peeking out on the left, then the sole top
+    sole(); ctx.fillStyle = '#a5622c'; ctx.fill();
+    ctx.save(); ctx.translate(-.9, .5); sole(); ctx.fillStyle = '#c9803f'; ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.stroke(); ctx.restore();
+    // inner sole: lighter, inset
+    ctx.save(); ctx.scale(.80, .88); sole(); ctx.fillStyle = '#dda06a'; ctx.fill(); ctx.restore();
+    // Y strap: post at the front third, two bands running back to the sides
+    ctx.lineCap = 'round';
+    const post = { x: 0, y: -4.4 };
+    for (const ex of [-7.4, 7.4]) {
+      const band = () => { ctx.beginPath(); ctx.moveTo(post.x, post.y); ctx.quadraticCurveTo(ex * .55, post.y + 4.2, ex, 3.0); };
+      ctx.strokeStyle = COL.ink; ctx.lineWidth = 5.0; band(); ctx.stroke();
+      ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.9; band(); ctx.stroke();
+    }
+    // toe post on top of the bands
+    ctx.fillStyle = '#fff0cf'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.7;
+    circle(ctx, post.x, post.y, 3.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; circle(ctx, post.x - .9, post.y - 1, 1.2); ctx.fill();
+    ctx.restore();
+  } else if (type === 'water') {
+    ctx.fillStyle = COL.water;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.quadraticCurveTo(9, -2, 7, 4);
+    ctx.quadraticCurveTo(0, 12, -7, 4); ctx.quadraticCurveTo(-9, -2, 0, -11); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ell(ctx, -2.6, -3, 1.8, 3); ctx.fill();
+  } else if (type === 'egg') {
+    ctx.fillStyle = COL.egg; ell(ctx, 0, 0, 7, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = COL.egg2; ell(ctx, 2, 3, 2, 3); ctx.fill();
+  } else if (type === 'pin') {
+    ctx.fillStyle = '#c98b4b'; rr(ctx, -3, -14, 6, 28, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#a86f38'; rr(ctx, -5, -18, 10, 6, 3); ctx.fill(); ctx.stroke();
+  } else if (type === 'keys') {
+    // bunch of keys: fat brass ring + two keys, solid fill with a thin ink outline so it reads at 360px
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(0, -4.5, 7.2, 0, TAU); ctx.arc(0, -4.5, 3.4, 0, TAU, true);
+    ctx.fillStyle = '#f2d489'; ctx.fill(); ctx.stroke();
+    for (const dx of [-5, 5]) {
+      ctx.fillStyle = '#f2d489';
+      rr(ctx, dx - 2.7, 1.2, 5.4, 12.4, 2); ctx.fill(); ctx.stroke();
+      const tx = dx < 0 ? dx - 2.7 - 3.6 : dx + 2.7 - 0.6;
+      rr(ctx, tx, 9.4, 4.2, 3.2, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; rr(ctx, dx - 1.6, 2.6, 1.5, 8.4, .7); ctx.fill();
+    }
+  } else if (type === 'can') {
+    // soda can: green body, silver rims, red band — reads as a can, not a green blob
+    ctx.fillStyle = '#8fc73e'; rr(ctx, -4.4, -9, 8.8, 18, 2.4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d9dee3'; rr(ctx, -4.4, -9, 8.8, 3.2, 1.6); ctx.fill();
+    rr(ctx, -4.4, 5.6, 8.8, 3.4, 1.6); ctx.fill();
+    ctx.fillStyle = '#d94b3a'; rr(ctx, -4.4, -2.4, 8.8, 5, 1); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; rr(ctx, -2.8, -5, 2, 11, 1); ctx.fill();
+  } else if (type === 'melon') {
+    ctx.fillStyle = '#2f8f3f'; ell(ctx, 0, 0, 13, 9); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#1d6b2c'; ctx.lineWidth = 1.8;
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * 6, -8); ctx.quadraticCurveTo(i * 8, 0, i * 6, 8); ctx.stroke(); }
+  }
+  ctx.restore();
+};
+
+'use strict';
+// ================= حرب البلكونات — scene & buildings (v2) =================
+Art.SLOTS = [
+  { x: 76, y: 252, s: .72 },   // top balcony
+  { x: 96, y: 374, s: .76 },   // middle balcony
+  { x: 70, y: 492, s: .72 }    // low balcony
+];
+Art.BALC = [
+  { y: 252, x0: 12, x1: 132 },
+  { y: 374, x0: 12, x1: 142 },
+  { y: 492, x0: 12, x1: 132 }
+];
+Art.ORIGIN = { x: 286, y: 388 };
+Art.YOU = { x: 300, y: 476 };
+
+Art.sky = (ctx, t) => {
+  const g = ctx.createLinearGradient(0, 0, 0, 470);
+  g.addColorStop(0, '#1b1233'); g.addColorStop(.4, '#5b2f5e'); g.addColorStop(.72, '#b8565e'); g.addColorStop(1, '#f2a866');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 480);
+  // stars
+  const stars = [[22, 40], [58, 24], [96, 52], [140, 30], [188, 44], [236, 26], [300, 38], [330, 62], [170, 70], [40, 78], [262, 74], [124, 88], [214, 96], [160, 52], [192, 84], [172, 120], [199, 132]];
+  stars.forEach((p, i) => { ctx.globalAlpha = .3 + .6 * Math.abs(Math.sin(t * 1.3 + i)); ctx.fillStyle = '#fff6d6'; circle(ctx, p[0], p[1], i % 3 === 0 ? 1.6 : 1); ctx.fill(); });
+  ctx.globalAlpha = 1;
+  // moon
+  ctx.fillStyle = '#ffe9b0'; circle(ctx, 306, 62, 19); ctx.fill();
+  ctx.fillStyle = 'rgba(255,233,176,.14)'; circle(ctx, 306, 62, 30); ctx.fill();
+  ctx.fillStyle = '#241a3d'; circle(ctx, 297, 55, 16); ctx.fill();
+};
+
+// distant city seen through the alley
+Art.alleyBack = (ctx) => {
+  // the walls facing into the gap throw shade onto it: without this the sky above the far roof
+  // ends on a hard vertical line and reads as a purple panel wedged between two cards
+  const lsh = ctx.createLinearGradient(146, 0, 164, 0);
+  lsh.addColorStop(0, 'rgba(8,4,16,.44)'); lsh.addColorStop(1, 'rgba(8,4,16,0)');
+  ctx.fillStyle = lsh; ctx.fillRect(146, 0, 18, 152);
+  const rsh = ctx.createLinearGradient(190, 0, 208, 0);
+  rsh.addColorStop(0, 'rgba(8,4,16,0)'); rsh.addColorStop(1, 'rgba(8,4,16,.44)');
+  ctx.fillStyle = rsh; ctx.fillRect(190, 0, 18, 152);
+  const ag = ctx.createLinearGradient(146, 0, 208, 0);
+  ag.addColorStop(0, '#4b3627'); ag.addColorStop(.55, '#5f462f'); ag.addColorStop(1, '#402e21');
+  ctx.fillStyle = ag; ctx.fillRect(146, 150, 62, 490);
+  // vertical light: sky glow at the top, deep shadow at the bottom, so the strip is not one flat value
+  const vg = ctx.createLinearGradient(0, 150, 0, 520);
+  vg.addColorStop(0, 'rgba(255,190,140,.22)'); vg.addColorStop(.45, 'rgba(255,170,120,.05)'); vg.addColorStop(1, 'rgba(10,4,20,.45)');
+  ctx.fillStyle = vg; ctx.fillRect(146, 150, 62, 370);
+  // sunlit edge down the right side of the facade (catches the sunset)
+  const eg = ctx.createLinearGradient(196, 0, 208, 0);
+  eg.addColorStop(0, 'rgba(255,190,140,0)'); eg.addColorStop(1, 'rgba(255,200,150,.40)');
+  ctx.fillStyle = eg; ctx.fillRect(196, 150, 12, 370);
+  ctx.fillStyle = 'rgba(255,214,160,.5)'; ctx.fillRect(207, 150, 1.6, 370);
+  // floor slabs
+  for (let fy = 186; fy < 480; fy += 58) {
+    ctx.fillStyle = 'rgba(0,0,0,.34)'; ctx.fillRect(146, fy + 22, 62, 5);
+    ctx.fillStyle = 'rgba(255,205,150,.20)'; ctx.fillRect(146, fy + 19, 62, 2);
+  }
+  // windows on the far wall, framed and sitting on the slabs
+  [[152, 196], [182, 196], [152, 254], [182, 254], [152, 312], [182, 312], [152, 370], [182, 370]].forEach(([x, y], i) => {
+    ctx.fillStyle = i % 3 === 1 ? 'rgba(99,201,240,.34)' : 'rgba(255,215,94,' + (i % 2 ? .52 : .34) + ')';
+    rr(ctx, x, y, 12, 15, 1.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,12,30,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(20,12,30,.45)'; ctx.fillRect(x - 1, y + 15, 14, 2);
+  });
+  ctx.fillStyle = 'rgba(99,201,240,.30)'; rr(ctx, 176, 150, 14, 18, 2); ctx.fill();
+  // distant skyline blocks
+  ctx.fillStyle = '#3b2a1d';
+  for (let i = 0; i < 5; i++) { const h = 40 + (i % 3) * 26; ctx.fillRect(148 + i * 13, 470 - h, 12, h); }
+  // minaret
+  ctx.fillStyle = '#35251a';
+  ctx.fillRect(176, 318, 13, 152);
+  ctx.fillRect(172, 330, 21, 5);   // balcony ring
+  ctx.fillRect(172, 372, 21, 4);
+  ctx.beginPath(); ctx.moveTo(176, 318); ctx.quadraticCurveTo(182, 296, 189, 318); ctx.closePath(); ctx.fill();
+  ctx.fillRect(180, 288, 4, 12);
+  ctx.fillStyle = 'rgba(255,215,94,.9)'; circle(ctx, 182, 322, 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,215,94,.35)'; circle(ctx, 182, 322, 5); ctx.fill();
+  // warm window light in the alley
+  ctx.fillStyle = 'rgba(255,215,94,.10)'; ctx.fillRect(146, 380, 62, 90);
+  // alley floor
+  ctx.fillStyle = '#241a12'; ctx.fillRect(146, 520, 62, 120);
+};
+
+Art.leftBuilding = (ctx) => {
+  const g = ctx.createLinearGradient(0, 60, 150, 60);
+  g.addColorStop(0, '#d9b183'); g.addColorStop(.7, '#c69a6d'); g.addColorStop(1, '#b78b60');
+  ctx.fillStyle = g; ctx.fillRect(-10, 56, 160, 500);
+  ctx.fillStyle = 'rgba(255,255,255,.09)'; ctx.fillRect(-10, 56, 46, 500);
+  ctx.fillStyle = 'rgba(110,72,44,.16)'; ctx.fillRect(118, 56, 32, 500);
+  // roof
+  ctx.fillStyle = '#a87c58'; ctx.fillRect(-10, 46, 160, 14);
+  // (roof water tank removed: it sat behind the HUD panel and read as a grey blob)
+  // windows
+  const winAt = (x, y, w, h, lit) => {
+    ctx.fillStyle = lit ? '#ffd75e' : '#332541'; rr(ctx, x, y, w, h, 3); ctx.fill();
+    ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,60,40,.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h);
+    ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2); ctx.stroke();
+    if (lit) { ctx.fillStyle = 'rgba(255,215,94,.10)'; ctx.fillRect(x - 4, y + h, w + 8, 26); }
+  };
+  winAt(18, 96, 40, 36, true); winAt(86, 96, 34, 36, false);
+  winAt(20, 288, 34, 28, false); winAt(86, 400, 34, 28, true);
+  // AC unit
+  // AC unit
+  ctx.fillStyle = '#cfd2d4'; rr(ctx, 84, 200, 34, 24, 3); ctx.fill();
+  ctx.strokeStyle = '#7d8285'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#9aa0a3'; rr(ctx, 87, 203, 28, 8, 2); ctx.fill();
+  ctx.strokeStyle = '#767c80'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(89, 205 + i * 1.5); ctx.lineTo(113, 205 + i * 1.5); ctx.stroke(); }
+  ctx.fillStyle = '#b9bec1'; rr(ctx, 88, 215, 26, 6, 2); ctx.fill();
+  ctx.fillStyle = '#8b9094'; rr(ctx, 118, 214, 4, 10, 1); ctx.fill();
+  // satellite dish, bolted to the wall on a bracket
+  ctx.save(); ctx.translate(120, 150); ctx.rotate(-.5);
+  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(0, 27); ctx.stroke();
+  ctx.fillStyle = '#8d8d8d'; rr(ctx, -5.5, 25, 11, 4.5, 1.6); ctx.fill();
+  ctx.fillStyle = '#dcdcdc'; ell(ctx, 0, 0, 12, 7.5); ctx.fill();
+  ctx.strokeStyle = '#8d8d8d'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#b0b0b0'; ell(ctx, 0, -1.5, 3.6, 2.6); ctx.fill();
+  ctx.strokeStyle = '#a8a8a8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 5); ctx.stroke();
+  ctx.restore();
+  // shop sign at street level
+  ctx.fillStyle = '#2b2b2b'; rr(ctx, 4, 494, 120, 30, 4); ctx.fill();
+  ctx.fillStyle = '#ffd45e'; ctx.font = '700 14px "Noto Sans Arabic", Tahoma, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('بقالة الأسطى شعبان', 64, 509);
+};
+
+// balcony slab + back railing bits that sit BEHIND the enemy
+Art.balconyBack = (ctx, b) => {
+  ctx.fillStyle = '#b07c56'; ctx.fillRect(b.x0, b.y, b.x1 - b.x0, 9);
+  ctx.fillStyle = '#8d6040'; ctx.fillRect(b.x0, b.y + 9, b.x1 - b.x0, 5);
+  // shadow under slab
+  ctx.fillStyle = 'rgba(60,30,20,.20)'; ctx.fillRect(b.x0, b.y + 14, b.x1 - b.x0, 10);
+};
+// railing drawn in FRONT of the enemy
+Art.balconyFront = (ctx, b) => {
+  ctx.strokeStyle = '#6b4630'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(b.x0, b.y - 30); ctx.lineTo(b.x1, b.y - 30); ctx.stroke();
+  ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(b.x0, b.y - 31); ctx.lineTo(b.x1, b.y - 31); ctx.stroke();
+  ctx.strokeStyle = '#6b4630'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); for (let x = b.x0 + 5; x < b.x1; x += 10) { ctx.moveTo(x, b.y - 30); ctx.lineTo(x, b.y); } ctx.stroke();
+  ctx.strokeStyle = '#7d5136'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(b.x0, b.y - 16); ctx.lineTo(b.x1, b.y - 16); ctx.stroke();
+};
+
+Art.leftDecor = (ctx) => {
+  // laundry on the top balcony rail
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(18, 218); ctx.lineTo(120, 218); ctx.stroke();
+  ctx.fillStyle = '#e94f37'; rr(ctx, 26, 218, 15, 22, 3); ctx.fill();
+  ctx.fillStyle = '#3d8bfd'; rr(ctx, 50, 218, 13, 20, 3); ctx.fill();
+  ctx.fillStyle = '#f2c56b'; rr(ctx, 70, 218, 14, 18, 3); ctx.fill();
+  // potted plant on middle balcony
+  ctx.fillStyle = '#b5651d'; rr(ctx, 118, 352, 17, 16, 3); ctx.fill();
+  ctx.fillStyle = '#2f8f3f';
+  for (let i = 0; i < 4; i++) { ell(ctx, 126 + (i - 1.5) * 5, 344 - Math.abs(i - 1.5) * 2.5, 6, 4.5); ctx.fill(); }
+  // hanging laundry basket on low balcony
+  ctx.fillStyle = '#9c7a4f'; rr(ctx, 22, 464, 20, 14, 3); ctx.fill();
+  ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 2; ctx.stroke();
+};
+
+Art.rightBuilding = (ctx) => {
+  const g = ctx.createLinearGradient(205, 40, 372, 40);
+  g.addColorStop(0, '#e0c196'); g.addColorStop(1, '#cfa87c');
+  ctx.fillStyle = g; ctx.fillRect(205, 40, 170, 520);
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(205, 40, 34, 520);
+  ctx.fillStyle = '#a87c58'; ctx.fillRect(205, 32, 170, 12);
+  // balcony back wall tiles
+  ctx.fillStyle = '#c9553f'; ctx.fillRect(205, 396, 170, 10);
+  ctx.fillStyle = '#a8442f'; ctx.fillRect(205, 406, 170, 6);
+  ctx.fillStyle = 'rgba(201,85,63,.16)';
+  for (let yy = 412; yy < 530; yy += 10) for (let xx = 208; xx < 372; xx += 10) { if (((xx + yy) / 10 | 0) % 2 === 0) ctx.fillRect(xx, yy, 9, 9); }
+  // your window
+  ctx.fillStyle = '#332541'; rr(ctx, 224, 286, 46, 62, 4); ctx.fill();
+  ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,215,94,.5)'; ctx.fillRect(228, 290, 38, 26);
+  ctx.strokeStyle = 'rgba(90,60,40,.9)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(247, 286); ctx.lineTo(247, 348); ctx.moveTo(224, 317); ctx.lineTo(270, 317); ctx.stroke();
+  // AC + dish on your wall
+  ctx.fillStyle = '#cfd2d4'; rr(ctx, 298, 212, 38, 26, 3); ctx.fill();
+  ctx.strokeStyle = '#7d8285'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#9aa0a3'; rr(ctx, 301, 215, 32, 9, 2); ctx.fill();
+  ctx.strokeStyle = '#767c80'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(303, 217 + i * 1.5); ctx.lineTo(331, 217 + i * 1.5); ctx.stroke(); }
+  ctx.fillStyle = '#b9bec1'; rr(ctx, 302, 228, 30, 7, 2); ctx.fill();
+  // second window with warm light
+  ctx.fillStyle = '#332541'; rr(ctx, 292, 292, 40, 46, 4); ctx.fill();
+  ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,215,94,.45)'; ctx.fillRect(296, 296, 32, 20);
+  ctx.strokeStyle = 'rgba(90,60,40,.9)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(312, 292); ctx.lineTo(312, 338); ctx.stroke();
+  // poster on the wall
+  ctx.fillStyle = '#f2e3c4'; rr(ctx, 240, 224, 34, 44, 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#c9553f'; ctx.fillRect(243, 227, 28, 14);
+  ctx.fillStyle = '#8d6040'; ctx.fillRect(243, 244, 28, 3); ctx.fillRect(243, 250, 22, 3); ctx.fillRect(243, 256, 25, 3);
+  // potted plant on your balcony (sits above the rail line)
+  ctx.fillStyle = '#b5651d'; rr(ctx, 330, 448, 20, 24, 3); ctx.fill();
+  ctx.strokeStyle = '#8d5a1d'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = '#2f8f3f';
+  for (let i = 0; i < 5; i++) { ell(ctx, 340 + (i - 2) * 5, 436 - Math.abs(i - 2) * 4, 7, 6); ctx.fill(); }
+  ctx.fillStyle = '#3aa84a'; ell(ctx, 340, 424, 8, 9); ctx.fill();
+  // drain pipe down the wall + a drying rack with washing
+  ctx.strokeStyle = '#8d8d8d'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(214, 180); ctx.lineTo(214, 470); ctx.stroke();
+  ctx.strokeStyle = '#a9a9a9'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(211.5, 180); ctx.lineTo(211.5, 470); ctx.stroke();
+  ctx.fillStyle = '#7d7d7d';
+  for (const py of [250, 340, 430]) { rr(ctx, 208, py, 12, 5, 2); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(222, 330); ctx.lineTo(286, 336); ctx.stroke();
+  ctx.fillStyle = '#f2e3c4'; rr(ctx, 230, 330, 22, 30, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#c9553f'; rr(ctx, 234, 336, 14, 6, 2); ctx.fill();
+  ctx.fillStyle = '#7fb2d9'; rr(ctx, 258, 334, 18, 24, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,70,95,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; rr(ctx, 262, 338, 4, 16, 2); ctx.fill();
+  // hanging lamp
+  ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(336, 360); ctx.lineTo(336, 382); ctx.stroke();
+  ctx.fillStyle = '#ffd75e'; ell(ctx, 336, 388, 9, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,215,94,.16)'; circle(ctx, 336, 388, 22); ctx.fill();
+};
+
+Art.street = (ctx) => {
+  ctx.fillStyle = '#b9b2a6'; ctx.fillRect(0, 520, W, 24);
+  ctx.fillStyle = '#9c968b'; ctx.fillRect(0, 544, W, 6);
+  ctx.fillStyle = '#3b3b45'; ctx.fillRect(0, 550, W, 90);
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 3; ctx.setLineDash([16, 14]);
+  ctx.beginPath(); ctx.moveTo(0, 604); ctx.lineTo(W, 604); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(0, 550, W, 5);
+  // koshary cart
+  ctx.fillStyle = '#e8e8e8'; rr(ctx, 14, 482, 60, 32, 4); ctx.fill();
+  ctx.fillStyle = '#c0392b'; rr(ctx, 14, 482, 60, 9, 4); ctx.fill();
+  ctx.fillStyle = '#d9d9d9'; circle(ctx, 26, 516, 7); ctx.fill(); circle(ctx, 62, 516, 7); ctx.fill();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 2; circle(ctx, 26, 516, 7); ctx.stroke(); circle(ctx, 62, 516, 7); ctx.stroke();
+  ctx.fillStyle = '#2b2b2b'; ctx.font = '700 10px "Noto Sans Arabic", Tahoma, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('كشري', 44, 490);
+  // lamp post
+  ctx.fillStyle = '#4a4a52'; ctx.fillRect(342, 430, 6, 100);
+  ctx.fillStyle = '#5c5c66'; rr(ctx, 332, 418, 26, 14, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,236,160,.95)'; circle(ctx, 345, 430, 5); ctx.fill();
+  // light pool on the pavement
+  const lp = ctx.createRadialGradient(345, 526, 2, 345, 526, 70);
+  lp.addColorStop(0, 'rgba(255,236,160,.22)'); lp.addColorStop(1, 'rgba(255,236,160,0)');
+  ctx.fillStyle = lp; ctx.beginPath(); ctx.ellipse(345, 526, 70, 22, 0, 0, TAU); ctx.fill();
+  // a street cat on the kerb
+  ctx.fillStyle = '#2b2330';
+  ell(ctx, 96, 512, 11, 6); ctx.fill();
+  circle(ctx, 106, 505, 5.5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(103, 501); ctx.lineTo(104, 496); ctx.lineTo(107, 500); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(108, 500); ctx.lineTo(110, 495); ctx.lineTo(111, 501); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2b2330'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(86, 512); ctx.quadraticCurveTo(80, 504, 84, 498); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,226,120,.9)'; circle(ctx, 107.5, 505, 1.1); ctx.fill();
+};
+
+Art.buildBackground = (scale) => {
+  const c = document.createElement('canvas');
+  c.width = W * scale; c.height = H * scale;
+  const x = c.getContext('2d');
+  x.scale(scale, scale);
+  Art.sky(x, 0);
+  Art.alleyBack(x);
+  Art.leftBuilding(x);
+  Art.BALC.forEach(b => Art.balconyBack(x, b));
+  Art.rightBuilding(x);
+  Art.street(x);
+  return c;
+};
+
+// foreground railing of your balcony
+Art.yourRail = (ctx) => {
+  ctx.strokeStyle = COL.rail; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(202, 476); ctx.lineTo(378, 476); ctx.stroke();
+  ctx.strokeStyle = COL.railHi; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(202, 474); ctx.lineTo(378, 474); ctx.stroke();
+  ctx.strokeStyle = COL.rail; ctx.lineWidth = 3.4;
+  ctx.beginPath(); for (let i = 206; i < 376; i += 12) { ctx.moveTo(i, 476); ctx.lineTo(i, 516); } ctx.stroke();
   ctx.strokeStyle = COL.railHi; ctx.lineWidth = 4.5;
   ctx.beginPath(); ctx.moveTo(200, 516); ctx.lineTo(380, 516); ctx.stroke();
   // towel on the rail
