@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r55 · 10:10";
+const BUILD = "r56 · 10:28";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2288,8 +2288,22 @@ function drawWaveClear(ctx) {
 
 function drawUpgrade(ctx) {
   dim(ctx, .78);
-  text(ctx, 'الترقيات', W / 2, 96, 26, '#ffd45e');
-  text(ctx, 'عملاتك: ' + G.coins, W / 2, 126, 14, '#fff');
+  // THE HEADER IS A CARD TOO. After the rows and the footer became cards, the title and the coin
+  // balance were the last two things laid straight on the dimmed street — and the balance is the one
+  // number this screen is about. It now sits in the header card on a pill of its own, bigger than
+  // any price below it, so «what I have» and «what it costs» can be compared without squinting.
+  const head = { x: 26, y: 74, w: W - 52, h: 66 };
+  G.upHead = head;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, head.x, head.y, head.w, head.h, 14); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, 'الترقيات', W / 2, 100, 24, '#ffd45e');
+  const bal = 'عملاتك: ' + G.coins;
+  ctx.font = FONT(13, '700');
+  const bw2 = ctx.measureText(bal).width + 26;
+  ctx.fillStyle = 'rgba(255,212,94,.14)'; rr(ctx, W / 2 - bw2 / 2, 110, bw2, 22, 11); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.38)'; ctx.lineWidth = 1.1; ctx.stroke();
+  text(ctx, bal, W / 2, 125, 13, '#ffe9a0');
   G.buttons = [];
   UPGRADES.forEach((u, i) => {
     const y = 160 + i * 78, x = 26, w = W - 52, h = 66;
