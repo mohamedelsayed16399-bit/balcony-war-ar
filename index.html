@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r18 · 04:12";
+const BUILD = "r19 · 04:15";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -453,10 +453,10 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     rr(ctx, -12.9, 7.1, 25.8, 2.7, 1.3); ctx.fill();
     // broad strap arching over the front third: attached at both ends, open gap underneath
     ctx.lineCap = 'round';
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 7.8;
-    ctx.beginPath(); ctx.moveTo(-1.6, 2.4); ctx.quadraticCurveTo(5, -10.5, 10.6, 2.4); ctx.stroke();
-    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 5.2;
-    ctx.beginPath(); ctx.moveTo(-1.6, 2.4); ctx.quadraticCurveTo(5, -10.5, 10.6, 2.4); ctx.stroke();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.moveTo(-1.2, 2.4); ctx.quadraticCurveTo(5.2, -6.6, 11, 2.4); ctx.stroke();
+    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-1.2, 2.4); ctx.quadraticCurveTo(5.2, -6.6, 11, 2.4); ctx.stroke();
     ctx.restore();
   } else if (type === 'water') {
     ctx.fillStyle = COL.water;
@@ -531,10 +531,19 @@ Art.alleyBack = (ctx) => {
   const ag = ctx.createLinearGradient(146, 0, 208, 0);
   ag.addColorStop(0, '#3b2a52'); ag.addColorStop(.55, '#4d3766'); ag.addColorStop(1, '#33244a');
   ctx.fillStyle = ag; ctx.fillRect(146, 150, 62, 490);
-  // far wall: floor slabs first, so the windows sit on something instead of floating
+  // vertical light: sky glow at the top, deep shadow at the bottom, so the strip is not one flat value
+  const vg = ctx.createLinearGradient(0, 150, 0, 520);
+  vg.addColorStop(0, 'rgba(255,190,140,.22)'); vg.addColorStop(.45, 'rgba(255,170,120,.05)'); vg.addColorStop(1, 'rgba(10,4,20,.45)');
+  ctx.fillStyle = vg; ctx.fillRect(146, 150, 62, 370);
+  // sunlit edge down the right side of the facade (catches the sunset)
+  const eg = ctx.createLinearGradient(196, 0, 208, 0);
+  eg.addColorStop(0, 'rgba(255,190,140,0)'); eg.addColorStop(1, 'rgba(255,200,150,.40)');
+  ctx.fillStyle = eg; ctx.fillRect(196, 150, 12, 370);
+  ctx.fillStyle = 'rgba(255,214,160,.5)'; ctx.fillRect(207, 150, 1.6, 370);
+  // floor slabs
   for (let fy = 186; fy < 480; fy += 58) {
-    ctx.fillStyle = 'rgba(0,0,0,.20)'; ctx.fillRect(146, fy + 22, 62, 4);
-    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(146, fy + 20, 62, 2);
+    ctx.fillStyle = 'rgba(0,0,0,.34)'; ctx.fillRect(146, fy + 22, 62, 5);
+    ctx.fillStyle = 'rgba(255,205,150,.20)'; ctx.fillRect(146, fy + 19, 62, 2);
   }
   // windows on the far wall, framed and sitting on the slabs
   [[152, 196], [182, 196], [152, 254], [182, 254], [152, 312], [182, 312], [152, 370], [182, 370]].forEach(([x, y], i) => {
@@ -1253,16 +1262,16 @@ function render() {
       // dark outline pass, then the mint body, so it reads on the beige wall
       for (const pass of [0, 1]) {
         ctx.strokeStyle = pass ? '#ffcf6e' : 'rgba(24,12,20,.82)';
-        ctx.lineWidth = pass ? 3.4 * pulse : 7 * pulse;
+        ctx.lineWidth = pass ? 2.6 * pulse : 5.8 * pulse;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       }
       const hx = x1 + Math.cos(a) * 5, hy = y1 + Math.sin(a) * 5;
       for (const pass of [0, 1]) {
         const k = pass ? 1 : 1.5;
         ctx.beginPath();
-        ctx.moveTo(hx + Math.cos(a) * 8 * k * pulse, hy + Math.sin(a) * 8 * k * pulse);
-        ctx.lineTo(hx + Math.cos(a + 2.4) * 7 * k * pulse, hy + Math.sin(a + 2.4) * 7 * k * pulse);
-        ctx.lineTo(hx + Math.cos(a - 2.4) * 7 * k * pulse, hy + Math.sin(a - 2.4) * 7 * k * pulse);
+        ctx.moveTo(hx + Math.cos(a) * 12 * k * pulse, hy + Math.sin(a) * 12 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a + 2.4) * 9.5 * k * pulse, hy + Math.sin(a + 2.4) * 9.5 * k * pulse);
+        ctx.lineTo(hx + Math.cos(a - 2.4) * 9.5 * k * pulse, hy + Math.sin(a - 2.4) * 9.5 * k * pulse);
         ctx.closePath();
         if (pass) { ctx.fillStyle = '#ffcf6e'; ctx.fill(); }
         else { ctx.strokeStyle = 'rgba(24,12,20,.82)'; ctx.lineWidth = 2.6; ctx.stroke(); }
