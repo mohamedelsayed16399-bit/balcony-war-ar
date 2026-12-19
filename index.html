@@ -14,6 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
+const BUILD = "r9 · 03:46";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -573,11 +574,16 @@ Art.leftBuilding = (ctx) => {
   for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(89, 205 + i * 1.5); ctx.lineTo(113, 205 + i * 1.5); ctx.stroke(); }
   ctx.fillStyle = '#b9bec1'; rr(ctx, 88, 215, 26, 6, 2); ctx.fill();
   ctx.fillStyle = '#8b9094'; rr(ctx, 118, 214, 4, 10, 1); ctx.fill();
-  // satellite dish
+  // satellite dish, bolted to the wall on a bracket
   ctx.save(); ctx.translate(120, 150); ctx.rotate(-.5);
+  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(0, 27); ctx.stroke();
+  ctx.fillStyle = '#8d8d8d'; rr(ctx, -5.5, 25, 11, 4.5, 1.6); ctx.fill();
   ctx.fillStyle = '#dcdcdc'; ell(ctx, 0, 0, 12, 7.5); ctx.fill();
-  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#bdbdbd'; ctx.fillRect(-1, 6, 2, 10);
+  ctx.strokeStyle = '#8d8d8d'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#b0b0b0'; ell(ctx, 0, -1.5, 3.6, 2.6); ctx.fill();
+  ctx.strokeStyle = '#a8a8a8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 5); ctx.stroke();
   ctx.restore();
   // shop sign at street level
   ctx.fillStyle = '#2b2b2b'; rr(ctx, 4, 494, 120, 30, 4); ctx.fill();
@@ -661,6 +667,21 @@ Art.rightBuilding = (ctx) => {
   ctx.fillStyle = '#2f8f3f';
   for (let i = 0; i < 5; i++) { ell(ctx, 340 + (i - 2) * 5, 436 - Math.abs(i - 2) * 4, 7, 6); ctx.fill(); }
   ctx.fillStyle = '#3aa84a'; ell(ctx, 340, 424, 8, 9); ctx.fill();
+  // drain pipe down the wall + a drying rack with washing
+  ctx.strokeStyle = '#8d8d8d'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(214, 180); ctx.lineTo(214, 470); ctx.stroke();
+  ctx.strokeStyle = '#a9a9a9'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(211.5, 180); ctx.lineTo(211.5, 470); ctx.stroke();
+  ctx.fillStyle = '#7d7d7d';
+  for (const py of [250, 340, 430]) { rr(ctx, 208, py, 12, 5, 2); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(222, 352); ctx.lineTo(286, 358); ctx.stroke();
+  ctx.fillStyle = '#f2e3c4'; rr(ctx, 230, 352, 22, 30, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#c9553f'; rr(ctx, 234, 358, 14, 6, 2); ctx.fill();
+  ctx.fillStyle = '#7fb2d9'; rr(ctx, 258, 356, 18, 24, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,70,95,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; rr(ctx, 262, 360, 4, 16, 2); ctx.fill();
   // hanging lamp
   ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(336, 360); ctx.lineTo(336, 382); ctx.stroke();
@@ -927,7 +948,7 @@ function hitEnemy(e, p) {
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
   if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
   G.hits++;
-  popText(e.x + rand(9, -9), e.y - 66 * e.s, String(Math.round(dmg)), crit ? '#ffd45e' : '#fff8e6', crit ? 19 : 14);
+  popText(e.x + rand(9, -9), e.y - 108 * e.s, String(Math.round(dmg)), crit ? '#ffd45e' : '#fff8e6', crit ? 19 : 14);
   if (G.t - G.lastHit < 2.6) G.combo++; else G.combo = 1;
   G.lastHit = G.t;
   if (G.combo === 3 || G.combo === 5 || G.combo === 8) popText(e.x, e.y - 140, 'تمام! ×' + G.combo, '#8fe0a0', 17);
@@ -1143,11 +1164,18 @@ function render() {
   if (lockId) {
     const e = G.enemies.find(en => en.id === lockId && en.alive);
     if (e) {
-      const cx = e.x, cy = e.y - 52 * e.s, rr3 = 24 * e.s + 6 + Math.sin(G.t * 10) * 2;
-      ctx.strokeStyle = 'rgba(120,240,150,.95)'; ctx.lineWidth = 2.6;
+      const cx = e.x, cy = e.y - 52 * e.s, rr3 = 17 * e.s + 5 + Math.sin(G.t * 8) * 1.4;
+      ctx.strokeStyle = 'rgba(140,240,168,.62)'; ctx.lineWidth = 2;
       circle(ctx, cx, cy, rr3); ctx.stroke();
-      ctx.strokeStyle = 'rgba(120,240,150,.55)'; ctx.lineWidth = 1.6;
-      circle(ctx, cx, cy, rr3 + 6); ctx.stroke();
+      // four short ticks instead of a second ring
+      ctx.strokeStyle = 'rgba(140,240,168,.42)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const a3 = i / 4 * TAU + G.t * .6;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a3) * (rr3 + 3), cy + Math.sin(a3) * (rr3 + 3));
+        ctx.lineTo(cx + Math.cos(a3) * (rr3 + 8), cy + Math.sin(a3) * (rr3 + 8));
+        ctx.stroke();
+      }
     }
   }
   // enemies back-to-front
@@ -1394,7 +1422,7 @@ function drawHUD(ctx) {
   if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
   ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
   rr(ctx, 14, 15, 108 * hpFrac, 12, 6); ctx.fill();
-  text(ctx, 'بلكونتك', 68, 36, 10, '#ffd9a0');
+  text(ctx, 'بلكونتك', 68, 21, 9.5, '#0f2a17', 'center', '700', false);
   // wave
   text(ctx, 'الموجة ' + G.wave, W / 2 + 16, 20, 15, '#fff');
   text(ctx, 'نقط: ' + G.score, W / 2 + 16, 38, 11, '#ffd45e');
@@ -1424,7 +1452,7 @@ function drawHUD(ctx) {
     rr(ctx, x, y, bw, bh, 10); ctx.fill();
     ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,210,120,.35)'; ctx.lineWidth = on ? 2.4 : 1.4; ctx.stroke();
     Art.item(ctx, k, x + bw / 2, y + 20, 1.05, 0);
-    text(ctx, it.name, x + bw / 2, y + 38, 10, on ? '#2a1a16' : '#ffd9a0');
+    text(ctx, it.name, x + bw / 2, y + 38, 11, on ? '#2a1a16' : '#ffe9c0');
     const ammo = G.ammo[k] || 0;
     text(ctx, '×' + ammo, x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right');
     if (G.cd[k] > 0) {
@@ -1491,6 +1519,7 @@ function drawScreens(ctx) {
 function dim(ctx, a = .6) { ctx.fillStyle = `rgba(12,6,18,${a})`; ctx.fillRect(0, 0, W, H); }
 
 function drawMenu(ctx) {
+  text(ctx, typeof BUILD === 'string' ? BUILD : '', W - 14, H - 9, 8, 'rgba(255,233,192,.40)', 'right', '400', false);
   // soft vignette so the panel reads
   const vg = ctx.createLinearGradient(0, 300, 0, 640);
   vg.addColorStop(0, 'rgba(12,6,18,0)'); vg.addColorStop(.45, 'rgba(12,6,18,.55)'); vg.addColorStop(1, 'rgba(12,6,18,.95)');
@@ -1703,6 +1732,13 @@ function onUp(p) {
   const speed = it.speed * playerSpeedMul() * (.38 + .62 * G.aiming.power);
   const a = G.aiming.angle;
   const threw = playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
+  if (!threw) {
+    // tell the player why nothing happened instead of swallowing the drag
+    const why = G.ammo[G.sel] <= 0 ? 'خلصت!' : 'استنى لحظة';
+    popText(Art.ORIGIN.x - 26, Art.ORIGIN.y - 34, why, '#ffb3a0', 13);
+    G.ammoWarn = .5;
+    AudioKit.sfx('ui');
+  }
   if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
   if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
   G.aiming = null;
