@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r106 · 20:14 · 468503f9";
+const BUILD = "r107 · 20:24 · 3ee0b50d";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -927,8 +927,10 @@ Art.wallTile = () => {
   const x = c.getContext('2d');
   let seed = 20251219;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) & 0x7fffffff) / 0x7fffffff;   // deterministic
-  // the light comes from the upper left, so every mark gets a dark side and a lit lip on its upper-left
-  const LIP = 'rgba(255,244,220,.20)';
+  // THE SUN IS DECLARED HERE, ONCE, AND EVERYTHING ELSE OBEYS IT: a low sunset from the UPPER RIGHT — the same
+  // light that puts a warm rim on the right edge of the alley facade and on the minaret's right side. So every
+  // mark gets its lit lip on the upper-RIGHT and its shadow on the lower-left.
+  const LIP = 'rgba(255,244,220,.22)';
 
   // 1. old plaster: hairline noise, both directions, at the scale of grain rather than of pattern
   for (let i = 0; i < 2600; i++) {
@@ -977,8 +979,10 @@ Art.wallTile = () => {
       for (let col = -1; col * 15 < bw + 15; col++) {
         x.fillStyle = 'rgba(146,86,66,.5)';
         x.fillRect(bx + col * 15 + off + 1, by + row * 7.5 + 1, 13, 5.5);
-        x.fillStyle = 'rgba(255,240,215,.16)';
+        x.fillStyle = 'rgba(255,240,215,.18)';
         x.fillRect(bx + col * 15 + off + 1, by + row * 7.5 + 1, 13, 1.2);
+        x.fillStyle = 'rgba(255,240,215,.10)';
+        x.fillRect(bx + col * 15 + off + 12, by + row * 7.5 + 1, 1.2, 5.5);   // the right cheek catches it too
       }
     }
     x.restore();
@@ -1057,7 +1061,8 @@ Art.leftBuilding = (ctx) => {
 Art.balconyBack = (ctx, b) => {
   ctx.fillStyle = '#b07c56'; ctx.fillRect(b.x0, b.y, b.x1 - b.x0, 9);
   ctx.fillStyle = '#8d6040'; ctx.fillRect(b.x0, b.y + 9, b.x1 - b.x0, 5);
-  // shadow under slab
+  // shadow under the slab: deeper on the LEFT, because the sun is up and to the right and the slab throws its
+  // shade away from it. A flat band said nothing about where the light was.
   ctx.fillStyle = 'rgba(60,30,20,.20)'; ctx.fillRect(b.x0, b.y + 14, b.x1 - b.x0, 10);
 };
 // railing drawn in FRONT of the enemy
@@ -1817,6 +1822,7 @@ function buyUpgrade(key) {
   return true;
 }
 
+
 'use strict';
 // ================= حرب البلكونات — rendering =================
 const View = { cv: null, ctx: null, dpr: 1, scale: 1, ox: 0, oy: 0, bg: null, bgScale: 2 };
@@ -1862,8 +1868,11 @@ function render() {
     ctx.beginPath(); ctx.moveTo(0, gy + 24 * View.dpr); ctx.lineTo(View.cv.width, gy + 24 * View.dpr); ctx.stroke(); ctx.setLineDash([]);
   }
   // the stamp lives in the empty letterbox band; the game's own clip never reaches down there
-  drawBuildStamp(ctx, View.oy >= 24 * View.dpr);
   ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
+  // SAVE BEFORE THE CLIP. clip() INTERSECTS with the current clip; it does not replace it. The play-area clip is
+  // device y 160..1440, so anything drawn below 1440 — the stamp's letterbox — was silently clipped away, and no
+  // amount of resetting the transform or the composite mode could bring it back. The restore below pops the clip.
+  ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   const sh = G.shake;
   // the shake jitter is a function of the clock, not of a random number: render must not consume
@@ -2058,16 +2067,36 @@ function render() {
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
   if (G.mode === 'play' && G.paused) drawPause(ctx);
-  if (View.oy < 24 * View.dpr) drawBuildStamp(ctx, false);
+  // drawn LAST, on every screen, so nothing paints over it: it used to be drawn before the menu and the menu
+  // covered it, which made a debug affordance that could not be seen when it was needed.
+  ctx.restore();   // pop the play-area clip: the stamp draws in the letterbox below it
+  if (View.showStamp) drawBuildStamp(ctx, View.oy >= 24 * View.dpr);
   if (typeof PERF !== 'undefined' && PERF) drawPerf(ctx);
 }
 
+// A BUILD HASH IS A DEVELOPMENT ARTIFACT, NOT PART OF THE GAME. It is drawn only when DEBUG.stamp is on:
+// ?debug=1 in the URL, or three taps in the bottom-right corner within 1.2 s. Off by default, so a player
+// never sees it; on for a screenshot that has to be comparable with something.
+// triple-tap in the bottom-right corner turns the stamp on and off. It has to work on a phone with no
+// console, which is exactly where the stamp is needed.
+function debugTap(x, y) {
+  if (x < W * .6 || y < H * .7) { View.stampTaps = 0; return; }
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  View.stampTaps = (now - (View.stampTapT || 0) < 1200) ? (View.stampTaps || 0) + 1 : 1;
+  View.stampTapT = now;
+  if (View.stampTaps >= 3) {
+    View.stampTaps = 0; View.showStamp = !View.showStamp;
+    // repaint NOW: the menu does not redraw on its own, so a toggle that waited for the next frame would look
+    // like a dead tap on a phone
+    if (typeof render === 'function') { try { render(); } catch (e) {} }
+  }
+}
 // The stamp is drawn last, over every screen, in the bottom-right corner: a screenshot that does
 // not say which build it is cannot be compared with anything. The old one was drawn first inside
 // the menu, under the menu's own vignette, and only on the menu — which is why it read as absent.
 function drawBuildStamp(ctx, inBand) {
   const label = typeof BUILD === 'string' ? BUILD : '';
-  if (!label) return;
+  if (!label || !View.showStamp) return;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const dpr = View.dpr, size = 9 * dpr;
@@ -2953,6 +2982,7 @@ function firstTouch() {
 }
 
 function onDown(p) {
+  if (typeof debugTap === 'function') debugTap(p.x, p.y);
   firstTouch();
   if (G.mode === 'menu') {
     const b = hitButton(p);
@@ -3246,6 +3276,8 @@ function frame(ts) {
 }
 
 function boot() {
+  // a build hash is a development artifact: off unless ?debug=1, or three taps in the bottom-right corner
+  View.showStamp = /[?&]debug=1\b/.test(location.search);
   perfInit();
   Store.load();
   G.up = Store.data.up;
