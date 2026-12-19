@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r64 · 12:03";
+const BUILD = "r65 · 12:11";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2489,6 +2489,21 @@ function hitButton(p) {
   return null;
 }
 
+// ONE STATE, TWO DOORS. The pause used to be written inline at the button, so nothing else could reach
+// it — and the case that actually costs a wave is not the player tapping pause, it is the phone ringing
+// and the tab going hidden while the world keeps running. Both doors call this. Coming back does NOT
+// resume: the card is still up and the player decides.
+function setPaused(on) {
+  if (on) {
+    if (G.mode !== 'play' || G.paused) return false;   // never freeze a menu, a shop, or a dead player
+    G.paused = true; G.aiming = null; dragging = false; G.buttons = [];
+    return true;
+  }
+  if (!G.paused) return false;
+  G.paused = false;
+  return true;
+}
+
 function firstTouch() {
   AudioKit.init(); AudioKit.resume();
   AudioKit.musicOn = Store.data.sound !== false;
@@ -2522,16 +2537,17 @@ function onDown(p) {
   // paused: the card owns the screen, nothing below it reacts
   if (G.paused) {
     const b = hitButton(p);
-    if (b === 'resume') { G.paused = false; AudioKit.sfx('ui'); }
+    if (b === 'resume') { if (setPaused(false)) AudioKit.sfx('ui'); }
     else if (b === 'pmute') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
-    else if (b === 'pquit') { G.paused = false; resetRun(G.modeKind, 1); }
+    else if (b === 'pquit') { setPaused(false); resetRun(G.modeKind, 1); }
     return;
   }
   // the pause control in the top bar, before the item bar and before aiming, so a tap on it can
   // never turn into a throw
   const pb = G.pauseBtn;
   if (pb && p.x >= pb.x && p.x <= pb.x + pb.w && p.y >= pb.y && p.y <= pb.y + pb.h) {
-    G.paused = true; G.aiming = null; dragging = false; AudioKit.sfx('ui'); return;
+    if (setPaused(true)) AudioKit.sfx('ui');
+    return;
   }
 
   // item bar
@@ -2669,6 +2685,10 @@ function bindInput() {
   cv.addEventListener('pointermove', e => { e.preventDefault(); onMove(getP(e)); }, { passive: false });
   cv.addEventListener('pointerup', e => { e.preventDefault(); onUp(getP(e)); }, { passive: false });
   cv.addEventListener('pointercancel', e => { dragging = false; G.aiming = null; });
+  // THE DOOR NOBODY TAPS. A phone call, a notification, the home button: the tab goes hidden and the
+  // world used to keep running behind it. Same state as the button, and coming back does not resume —
+  // the player finds the card, not a lost wave.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
   cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 }
 
