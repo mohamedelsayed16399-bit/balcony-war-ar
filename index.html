@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r36 · 05:40";
+const BUILD = "r37 · 06:04";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1112,7 +1112,7 @@ function solveShot(x0, y0, x1, y1, speed) {
         const k = Math.abs(px - prevX) < 1e-6 ? 0 : (x1 - prevX) / (px - prevX);
         const yy = prevY + (py - prevY) * k;
         const err = Math.abs(yy - y1);
-        if (err < bestErr) { bestErr = err; best = { vx, vy, a }; }
+        if (err < bestErr) { bestErr = err; best = { vx, vy, a, err }; }
         break;
       }
       if (py > H + 80 || px < -120 || px > W + 120) break;
@@ -1313,7 +1313,12 @@ function update(dt) {
     const aliveKo = G.enemies.every(e => e.koT > .55);
     if (aliveKo) {
       G.mode = 'waveclear';
-      const reward = 25 + G.wave * 10;
+      // THE FIRST SHOP VISIT HAS TO SELL SOMETHING. With 25 + wave*10 the player finished wave 1
+      // holding 37 coins against a cheapest upgrade of 40, so the shop opened with all four cards
+      // dark and every first-time player learned that the shop does nothing. 30 + wave*15 pays 47
+      // for wave 1, which buys the 40 or the 45 — the loop (kill, coins, upgrade, stronger) teaches
+      // itself on the first visit instead of the second.
+      const reward = 30 + G.wave * 15;
       G.hp = Math.min(G.maxHp, G.hp + 12);
       G.coins += reward;
       AudioKit.sfx('win');
@@ -2317,11 +2322,24 @@ const BOT = {
     if (G.shots.some(p => p.from === 'you' && p.life < .5)) return;
     const target = this.pickTarget();
     if (!target) return;
-    const speed = ITEMS[item].speed * playerSpeedMul();
-    const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, target.x, target.y - 52 * target.s, speed);
-    if (!sol) return;
-    let a = sol.a + (Math.random() * 2 - 1) * this.errorAngle;
-    const v = speed * (1 + (Math.random() * 2 - 1) * this.errorSpeed);
+    // A PLAYER DIALS THE STRENGTH WITH THE DRAG. The bot used to throw at full speed every time,
+    // and full speed is exactly what cannot hit a near balcony: the faster the throw, the flatter
+    // it flies, and past a point no angle drops it onto a close target. The bot would fire and
+    // miss for sixty seconds and die, and the cause was its own fixed strength, not the game.
+    // It now takes the weakest throw in the player's real range (.38 to 1.0) that lands.
+    const base = ITEMS[item].speed * playerSpeedMul();
+    const tx = target.x, ty = target.y - 52 * target.s;
+    let pick = null;
+    for (let k = .38; k <= 1.001; k += .06) {
+      const s = base * k;
+      const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, tx, ty, s);
+      if (!sol) continue;
+      if (!pick || sol.err < pick.err) pick = { a: sol.a, err: sol.err, speed: s };
+      if (sol.err < 10) break;
+    }
+    if (!pick) return;
+    let a = pick.a + (Math.random() * 2 - 1) * this.errorAngle;
+    const v = pick.speed * (1 + (Math.random() * 2 - 1) * this.errorSpeed);
     G.sel = item;
     playerThrow(Math.cos(a) * v, Math.sin(a) * v);
   }
@@ -2385,7 +2403,7 @@ function simulate(opts) {
 
 // helpers for screenshots / manual demos
 window.__BW = {
-  G, View, simulate, ITEMS, ENEMIES, waveDef,
+  G, View, simulate, ITEMS, ENEMIES, waveDef, UPGRADES, buyUpgrade,
   start(wave, kind) { G.up = { power: 0, ammo: 0, hp: 0, crit: 0 }; resetRun(kind || 'camp', wave || 1); },
   tick(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) update(STEP); },
   advance(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) { if (G.mode === 'play') BOT.step(); update(STEP); } },
