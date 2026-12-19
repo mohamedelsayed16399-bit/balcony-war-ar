@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r89 · 15:09";
+const BUILD = "r90 · 15:13";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2180,7 +2180,10 @@ function drawHUD(ctx) {
   if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 92, 20, 8); ctx.fill(); }
   ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
   rr(ctx, 14, 15, 84 * hpFrac, 12, 6); ctx.fill();
-  text(ctx, 'بلكونتك', 56, 21, 9.5, '#0f2a17', 'center', '700', false);
+  // THE LABEL HAS TO SURVIVE THE BAR EMPTYING. «بلكونتك» was dark green on the green fill with no
+  // outline — which read fine at full health and turned into dark-on-dark the moment the fill receded,
+  // exactly when the number matters most. Light letters with a dark rim read on the fill AND on the track.
+  text(ctx, 'بلكونتك', 56, 21, 9.5, '#f6fff7', 'center', '700', true);
   // PAUSE. G.paused has been in the state object since the first build and nothing ever read it: a
   // phone call in the middle of wave 4 cost the wave, and there was no way to stop or mute without
   // killing the app. The control is drawn here and hit-tested in onDown; the icon is two bars drawn
