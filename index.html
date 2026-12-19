@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r71 · 13:02";
+const BUILD = "r72 · 13:11";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2496,7 +2496,20 @@ function drawUpgrade(ctx) {
   ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
   text(ctx, 'ابدأ الموجة ' + (G.wave + 1), W / 2, y + 23, 17, '#12351d');
   G.buttons.push({ id: 'nextwave', x: W / 2 - 96, y, w: 192, h: 46 });
-  text(ctx, 'الترقيات بتتحفظ على جهازك', W / 2, 560, 11, 'rgba(255,255,255,.74)');
+  // THE DEAD END SAYS WHAT IT WOULD TAKE. Buy one thing after wave 1 and every row on the next visit is
+  // grey with nothing said about why — the player is looking at a shop they cannot use and a wallet they
+  // cannot spend. When nothing is affordable the note under the button stops being about saving and
+  // becomes the number they need: how far the cheapest next upgrade is. Same rows, same prices.
+  let gap = null;
+  for (const u of UPGRADES) {
+    const lvl = G.up[u.key] || 0;
+    if (lvl >= u.max) continue;
+    const d = u.cost(lvl) - G.coins;
+    if (d > 0 && (gap === null || d < gap)) gap = d;
+  }
+  const anyCan = UPGRADES.some(u => (G.up[u.key] || 0) < u.max && G.coins >= u.cost(G.up[u.key] || 0));
+  if (gap !== null && !anyCan) text(ctx, 'فاضلك ' + gap + ' عملة على أرخص ترقية', W / 2, 560, 11, '#ffd45e');
+  else text(ctx, 'الترقيات بتتحفظ على جهازك', W / 2, 560, 11, 'rgba(255,255,255,.74)');
 }
 
 function drawLose(ctx) {
