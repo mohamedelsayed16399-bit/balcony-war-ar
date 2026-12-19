@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r28 · 05:07";
+const BUILD = "r29 · 05:09";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1240,7 +1240,8 @@ function updateFx(dt) {
     for (const f of G.flyers) f.t += dt * 1.7;
     G.flyers = G.flyers.filter(f => f.t < 1);
   }
-  for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 6);
+  // 0.34 s of recovery: long enough that the lean is still there when the freeze ends
+  for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 3);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.hitFlash > 0) G.hitFlash -= dt;
   for (const p of G.parts) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .99; }
@@ -1394,13 +1395,8 @@ function render() {
   // is the part that says «that hurt». It rides the same shove as the body.
   for (const e of G.enemies) {
     if (!e.alive || !(e.face > 0) || !FACE[e.type]) continue;
-    const rd = e.recoilDir || 1, rc = e.recoil || 0;
     ctx.save();
-    if (rc > 0) {
-      ctx.translate(e.x + rd * rc * 13 * e.s, e.y - rc * 4 * e.s);
-      ctx.rotate(rd * rc * .18);
-      ctx.translate(-e.x, -e.y);
-    }
+    recoilXform(ctx, e);
     ctx.translate(e.x, e.y); ctx.scale(e.s, e.s);
     hitFace(ctx, FACE[e.type], 'hurt');
     ctx.restore();
@@ -1546,6 +1542,24 @@ function drawLaundry(ctx) {
   });
 }
 
+// ---------------- the character's own hit response ----------------
+// At 50 px the silhouette is all you get: the outline has to change shape or the hit is invisible.
+// One owner for the transform, so the body, the wash and the face can never drift apart.
+const RECOIL_PUSH = 24, RECOIL_TILT = .26, RECOIL_LIFT = 6, SQUASH_T = .18;
+function recoilXform(ctx, e) {
+  const rc = e.recoil || 0;
+  if (rc <= 0) return false;
+  const rd = e.recoilDir || 1;
+  ctx.translate(e.x + rd * rc * RECOIL_PUSH * e.s, e.y - rc * RECOIL_LIFT * e.s);
+  ctx.rotate(rd * rc * RECOIL_TILT);
+  // squash: compressed along the blow and shorter, pivoting on his own feet, for the first fifth
+  // of a second. This is the part that changes the silhouette at 360; the tint never could.
+  const q = e.hitT > 0 ? Math.min(1, e.hitT / SQUASH_T) : 0;
+  if (q > 0) ctx.scale(1 + .13 * q, 1 - .11 * q);
+  ctx.translate(-e.x, -e.y);
+  return true;
+}
+
 function drawEnemy(ctx, e) {
   const t = G.t;
   if (!e.alive) {
@@ -1562,14 +1576,8 @@ function drawEnemy(ctx, e) {
   }
   const windup = e.wind > 0 ? 1 : 0;
   const rec = e.recoil || 0;
-  if (rec > 0) {
-    // knockback: shove + lean, rotated around the character's own feet (rotating about the
-    // canvas origin used to swing the whole sprite ~35px sideways on every hit)
-    ctx.save();
-    ctx.translate(e.x + (e.recoilDir || 1) * rec * 13 * e.s, e.y - rec * 4 * e.s);
-    ctx.rotate((e.recoilDir || 1) * rec * .18);
-    ctx.translate(-e.x, -e.y);
-  }
+  // knockback: shove + lean + squash, all pivoting on the character's own feet
+  if (rec > 0) { ctx.save(); recoilXform(ctx, e); }
   const st = e.stun > 0 ? 'stun' : (e.face > 0 ? 'hurt' : (windup ? 'throw' : 'idle'));
   ctx.save();
   if (e.flash > 0) { ctx.globalAlpha = 1; }
@@ -1593,8 +1601,10 @@ function drawEnemy(ctx, e) {
     ctx.save();
     // the wash hugs the body: wider than the character it stops being «he is flashing»
     // and starts being a halo floating behind him
-    ctx.globalAlpha = Math.min(.50, e.flash * 2.8);
-    ctx.fillStyle = '#fff3d0';
+    // the wash shifts hue as well as light: a pale tint only changes brightness, and brightness
+    // alone is the signal that failed to read at 360
+    ctx.globalAlpha = Math.min(.46, e.flash * 2.6);
+    ctx.fillStyle = '#ffa978';
     ell(ctx, e.x, e.y - 46 * e.s, 14 * e.s, 32 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
     ctx.restore();
