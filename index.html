@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r53 · 10:00";
+const BUILD = "r54 · 10:09";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2325,8 +2325,14 @@ function drawLose(ctx) {
   // 14px number laid straight on that is a number you have to squint at. The card is 90% opaque so
   // the worst background still leaves the score readable, which is the only thing that matters on
   // the screen where a player decides whether to play again.
+  // THE CARD HOLDS THE ACTIONS. It used to end at 306 while «حاول تاني» started at 298 and
+  // «الرئيسية» floated at 366 — the primary button crossed the card's own edge and the secondary one
+  // sat on the street, so the two things a player can do were the two things that looked unfinished.
+  // The card is sized from the buttons now: last button bottom (412) + 22 padding = 434.
+  const card = { x: W / 2 - 148, y: 166, w: 296, h: 268 };
+  G.loseCard = card;   // the check reads the card the renderer drew, not the one it was told about
   ctx.fillStyle = 'rgba(16,9,22,.90)';
-  rr(ctx, W / 2 - 148, 166, 296, 140, 18); ctx.fill();
+  rr(ctx, card.x, card.y, card.w, card.h, 18); ctx.fill();
   ctx.strokeStyle = 'rgba(255,170,150,.20)'; ctx.lineWidth = 1.2; ctx.stroke();
   text(ctx, 'البلكونة وقعت!', W / 2, 190, 28, '#ff8a7a');
   text(ctx, 'وصلت للموجة ' + G.wave, W / 2, 232, 16, '#fff');
@@ -2349,11 +2355,11 @@ function drawLose(ctx) {
     text(ctx, s2, W / 2, 283, 12, record ? '#bff5cd' : 'rgba(255,255,255,.72)');
   }
   G.buttons = [];
-  const y = 320;
+  const y = 330;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 22, 192, 46, 14); ctx.fill();
   text(ctx, 'حاول تاني', W / 2, y, 17, '#12351d');
   G.buttons.push({ id: 'retry', x: W / 2 - 96, y: y - 22, w: 192, h: 46 });
-  const y2 = 386;
+  const y2 = 392;
   ctx.fillStyle = 'rgba(30,18,40,.92)'; rr(ctx, W / 2 - 96, y2 - 20, 192, 40, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.8; ctx.stroke();
   text(ctx, 'الرئيسية', W / 2, y2, 15, '#ffe9c0');
