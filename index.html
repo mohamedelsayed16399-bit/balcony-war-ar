@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r32 · 05:24";
+const BUILD = "r33 · 05:27";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -473,6 +473,11 @@ Art.boss = (ctx, x, y, s, t, st) => {
 Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   const breathe = Math.sin(t * 2.6) * 1.2;
+  // his flinch, seen from behind: there is no face to screw up, so the tell is the silhouette —
+  // he hunches (wider and shorter), staggers away from the blow and ducks his head into his shoulders
+  const hz = (typeof G !== 'undefined' && G.hurtT > 0) ? Math.min(1, G.hurtT / .30) : 0;
+  const hdir = (typeof G !== 'undefined' && G.hurtDir) ? G.hurtDir : 1;
+  if (hz > 0) { ctx.translate(hz * 6 * hdir, 0); ctx.scale(1 + .06 * hz, 1 - .09 * hz); }
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26, 7); ctx.fill();
   // torso (back view, green shirt)
   ctx.beginPath();
@@ -490,21 +495,24 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.beginPath(); ctx.moveTo(-14, -50); ctx.quadraticCurveTo(-8, -46, -3, -48); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(14, -50); ctx.quadraticCurveTo(8, -46, 3, -48); ctx.stroke();
   // neck + head
-  ctx.fillStyle = COL.skin3; rr(ctx, -6, -66 + breathe * .2, 12, 12, 4); ctx.fill();
+  // the head ducks into the shoulders on a hit: the gap between head and collar closes, which is
+  // a shape the eye can catch at 360 even though the face is turned away
+  const duck = hz * 7;
+  ctx.fillStyle = COL.skin3; rr(ctx, -6, -66 + breathe * .2 + duck * .5, 12, 12 - duck * .5, 4); ctx.fill();
   ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 3;
-  ell(ctx, 0, -84 + breathe * .2, 16.5, 17.5); ctx.fill(); ctx.stroke();
+  ell(ctx, 0, -84 + breathe * .2 + duck, 16.5, 17.5); ctx.fill(); ctx.stroke();
   // back of head hair (with a few strands so it reads as hair, not a helmet)
   ctx.fillStyle = '#2a1a16';
-  ctx.beginPath(); ctx.arc(0, -84 + breathe * .2, 16.9, Math.PI * 1.1, Math.PI * 1.9); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-14, -80); ctx.quadraticCurveTo(0, -97, 14, -80);
-  ctx.quadraticCurveTo(0, -87, -14, -80); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -84 + breathe * .2 + duck, 16.9, Math.PI * 1.1, Math.PI * 1.9); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-14, -80 + duck); ctx.quadraticCurveTo(0, -97 + duck, 14, -80 + duck);
+  ctx.quadraticCurveTo(0, -87 + duck, -14, -80 + duck); ctx.fill();
   ctx.strokeStyle = 'rgba(90,60,40,.85)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(-8, -95); ctx.quadraticCurveTo(-10, -88, -9, -82); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, -98); ctx.quadraticCurveTo(1, -90, 0, -84); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(8, -95); ctx.quadraticCurveTo(10, -88, 9, -82); ctx.stroke();
   // ear
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
-  circle(ctx, 15.5, -82, 4); ctx.fill(); ctx.stroke();
+  circle(ctx, 15.5, -82 + duck, 4); ctx.fill(); ctx.stroke();
   // throwing arm (back view, extended toward the aim)
   // the release is a follow-through, not a snap back to rest: the arm carries past where the
   // item left the hand and settles. This is the move the player makes most, so it gets the most.
@@ -995,7 +1003,7 @@ const G = {
   enemies: [], shots: [], parts: [], texts: [], shake: 0, flash: 0,
   sel: 'tomato', ammo: {}, cd: {}, up: { power: 0, ammo: 0, hp: 0, crit: 0 },
   hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null,
-  hitFlash: 0, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0, sparks: []
+  hitFlash: 0, hurtT: 0, hurtDir: 1, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0, sparks: []
 };
 
 function resetRun(kind, wave) {
@@ -1005,7 +1013,7 @@ function resetRun(kind, wave) {
   G.maxHp = 120 + (G.up.hp || 0) * 22;
   G.hp = G.maxHp;
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
-  G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.flyers = [];
+  G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.hurtT = 0; G.flyers = [];
   G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
   startWave(G.wave);
 }
@@ -1174,6 +1182,8 @@ function hurtPlayer(p) {
   const dmg = p.dmg;
   G.hp -= dmg; G.shake = Math.max(G.shake, 8); G.hitFlash = .25;
   G.hitStop = Math.max(G.hitStop, .05); G.damage = Math.min(3, G.damage + (dmg > 8 ? 1 : 0.5)); G.hpPulse = 1;
+  // he flinches too: the screen flashing is the camera reacting, not the man
+  G.hurtT = .30; G.hurtDir = p.x < Art.YOU.x ? 1 : -1;
   burst(p.x, p.y, '#ffb3a0', 10, 160, 3);
   G.sparks.push({ x: p.x, y: p.y, t: 0, life: .18, size: 10, col: '#ffb3a0', ring: 3.4 });
   popText(Art.YOU.x - 30, Art.YOU.y - 96, '-' + dmg, '#ff6b52', 16);
@@ -1282,6 +1292,7 @@ function update(dt) {
 function updateFx(dt) {
   if (G.banner) G.banner.t += dt;
   if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
+  if (G.hurtT > 0) G.hurtT = Math.max(0, G.hurtT - dt);
   if (G.lastArc) { G.lastArc.t += dt; if (G.lastArc.t > .55) G.lastArc = null; }
   if (G.flyers && G.flyers.length) {
     for (const f of G.flyers) f.t += dt * 1.7;
