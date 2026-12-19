@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r104 · 19:09 · 5dd3d1ea";
+const BUILD = "r105 · 20:09 · c30164a4";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -620,11 +620,21 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // puddle and leaves the character floating; the tight core is what says «standing on this».
   ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 26 * 1.28, 7 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26 * .82, 7 * .8); ctx.fill();
-  // torso (back view, green shirt)
+  // LEGS. The old sprite had none: the shirt ran from the collar to below the feet line, so the outline
+  // was one blob from the shoulders down — a mushroom in silhouette, with no stance at all. Two tapered
+  // legs with a real gap between them and the feet 26 apart, so the shape says «standing, braced» even
+  // with no colour in it.
+  limb(ctx, -5, -30, -13, -4, 11, '#2f4a6b');
+  limb(ctx, 5, -30, 13, -4, 11, '#2f4a6b');
+  ctx.fillStyle = '#22304a'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+  rr(ctx, -17, -10, 9, 5, 2); ctx.fill(); ctx.stroke();
+  rr(ctx, 8, -10, 9, 5, 2); ctx.fill(); ctx.stroke();
+  shoe(ctx, -13, 0, .92, '#3a2a20'); shoe(ctx, 13, 0, .92, '#3a2a20');
+  // torso (back view, green shirt) — hem lifted to the hip so the legs are part of the outline
   ctx.beginPath();
-  ctx.moveTo(-23, -2); ctx.quadraticCurveTo(-26, -40, -17, -56);
-  ctx.lineTo(17, -56); ctx.quadraticCurveTo(26, -40, 23, -2);
-  ctx.quadraticCurveTo(0, 6, -23, -2); ctx.closePath();
+  ctx.moveTo(-23, -18); ctx.quadraticCurveTo(-26, -40, -17, -56);
+  ctx.lineTo(17, -56); ctx.quadraticCurveTo(26, -40, 23, -18);
+  ctx.quadraticCurveTo(0, -12, -23, -18); ctx.closePath();
   ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
   // shirt shading + seam
   ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -20, -52, 9, 44, 4); ctx.fill();
@@ -639,7 +649,9 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // the head ducks into the shoulders on a hit: the gap between head and collar closes, which is
   // a shape the eye can catch at 360 even though the face is turned away
   const duck = hz * 7;
-  ctx.fillStyle = COL.skin3; rr(ctx, -6, -66 + breathe * .2 + duck * .5, 12, 12 - duck * .5, 4); ctx.fill();
+  // 9 wide, not 12: the neck has to be a visible pinch between a 33 px head and 46 px shoulders, or
+  // the head reads as sitting straight on the collar
+  ctx.fillStyle = COL.skin3; rr(ctx, -4.5, -68 + breathe * .2 + duck * .5, 9, 14 - duck * .5, 4); ctx.fill();
   ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 3;
   ell(ctx, 0, -84 + breathe * .2 + duck, 16.5, 17.5); ctx.fill(); ctx.stroke();
   // back of head hair (with a few strands so it reads as hair, not a helmet)
@@ -650,6 +662,12 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.strokeStyle = 'rgba(90,60,40,.85)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(-8, -95); ctx.quadraticCurveTo(-10, -88, -9, -82); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, -98); ctx.quadraticCurveTo(1, -90, 0, -84); ctx.stroke();
+  // three notches PAST the skull. A silhouette cannot see colour, so a hairline that only changes the
+  // fill leaves a plain circle from any distance; the outline has to be ragged.
+  ctx.fillStyle = '#2a1a16';
+  for (const [ax, bx, ty] of [[-12, -3, -104], [-1, 8, -107], [7, 15, -102]]) {
+    ctx.beginPath(); ctx.moveTo(ax, -93 + duck); ctx.lineTo(bx, -93 + duck); ctx.lineTo((ax + bx) / 2, ty + duck); ctx.closePath(); ctx.fill();
+  }
   ctx.beginPath(); ctx.moveTo(8, -95); ctx.quadraticCurveTo(10, -88, 9, -82); ctx.stroke();
   // ear
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
