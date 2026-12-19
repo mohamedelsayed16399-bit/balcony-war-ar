@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r61 · 11:35";
+const BUILD = "r62 · 11:42";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -869,7 +869,9 @@ Art.balconyFront = (ctx, b) => {
   ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(b.x0, b.y - 31); ctx.lineTo(b.x1, b.y - 31); ctx.stroke();
   ctx.strokeStyle = '#6b4630'; ctx.lineWidth = 2.6;
-  for (let x = b.x0 + 5; x < b.x1; x += 10) { ctx.beginPath(); ctx.moveTo(x, b.y - 30); ctx.lineTo(x, b.y); ctx.stroke(); }
+  // ONE PATH, ONE STROKE. Every baluster used to begin and end its own path, so three balconies cost
+  // 48 stroke calls a frame for the same picture. Subpaths in a single path paint identically.
+  ctx.beginPath(); for (let x = b.x0 + 5; x < b.x1; x += 10) { ctx.moveTo(x, b.y - 30); ctx.lineTo(x, b.y); } ctx.stroke();
   ctx.strokeStyle = '#7d5136'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(b.x0, b.y - 16); ctx.lineTo(b.x1, b.y - 16); ctx.stroke();
 };
@@ -1007,7 +1009,7 @@ Art.yourRail = (ctx) => {
   ctx.strokeStyle = COL.railHi; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(202, 474); ctx.lineTo(378, 474); ctx.stroke();
   ctx.strokeStyle = COL.rail; ctx.lineWidth = 3.4;
-  for (let i = 206; i < 376; i += 12) { ctx.beginPath(); ctx.moveTo(i, 476); ctx.lineTo(i, 516); ctx.stroke(); }
+  ctx.beginPath(); for (let i = 206; i < 376; i += 12) { ctx.moveTo(i, 476); ctx.lineTo(i, 516); } ctx.stroke();
   ctx.strokeStyle = COL.railHi; ctx.lineWidth = 4.5;
   ctx.beginPath(); ctx.moveTo(200, 516); ctx.lineTo(380, 516); ctx.stroke();
   // towel on the rail
