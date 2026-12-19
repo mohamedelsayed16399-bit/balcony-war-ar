@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r38 · 06:12";
+const BUILD = "r39 · 06:21";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -24,6 +24,17 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a = 1, b = 0) => b + Math.random() * (a - b);
 const randi = (a, b) => Math.floor(rand(b + 1, a));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+// A SECOND, SEPARATE STREAM FOR ANYTHING THAT IS NOT GAMEPLAY: the camera shake, the audio noise
+// beds, the music note choice. They must never draw from Math.random, because anything on the
+// render or audio path that consumes the gameplay stream makes a browser run and a headless run
+// disagree — the browser draws frames and takes numbers, the harness does not, and then every
+// number measured in the browser is a number about a different world.
+// (crazy-cairo found this the hard way: two Math.random calls in its camera-shake code.)
+let _vseed = 0x9e3779b9;
+const vrnd = () => {
+  _vseed ^= _vseed << 13; _vseed ^= _vseed >>> 17; _vseed ^= _vseed << 5; _vseed >>>= 0;
+  return _vseed / 4294967296;
+};
 const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
 
 const COL = {
@@ -77,7 +88,7 @@ const AudioKit = {
     const n = Math.floor(this.ctx.sampleRate * dur);
     const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    for (let i = 0; i < n; i++) d[i] = (vrnd() * 2 - 1) * (1 - i / n);
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
     const g = this.ctx.createGain(); g.gain.value = vol;
@@ -116,8 +127,8 @@ const AudioKit = {
         if (s % 8 === 0) this.tone(105, .1, 'sine', .16, 60);
         else this.noise(.04, .06, 2200);
       }
-      if (Math.random() < .55) {
-        const n = scale[Math.floor(Math.random() * scale.length)];
+      if (vrnd() < .55) {
+        const n = scale[Math.floor(vrnd() * scale.length)];
         this.tone(n, .22, 'triangle', .055);
       }
       } catch (e) { }
@@ -1444,7 +1455,9 @@ function render() {
   ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   const sh = G.shake;
-  if (sh > 0) ctx.translate(rand(sh, -sh) * .5, rand(sh, -sh) * .5);
+  // the shake jitter is a function of the clock, not of a random number: render must not consume
+  // ANY stream, or a browser run and a headless run stop being the same run
+  if (sh > 0) ctx.translate(Math.sin(G.t * 137.7) * sh * .5, Math.sin(G.t * 91.3 + 1.7) * sh * .5);
 
   // background
   ctx.drawImage(View.bg, 0, 0, W, H);
