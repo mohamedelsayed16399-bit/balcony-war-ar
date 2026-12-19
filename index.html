@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r76 · 13:43";
+const BUILD = "r78 · 13:57";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1277,11 +1277,19 @@ function solveShot(x0, y0, x1, y1, speed) {
 // ---------------- projectiles ----------------
 function throwItem(type, vx, vy, from) {
   const it = ITEMS[type];
+  // HOW HARD THIS ONE WAS THROWN, carried on the projectile itself. The power upgrade buys ~13% across a
+  // wave, and 13% is not a number a player can see — but a throw that leaves a longer, fatter streak in the
+  // air is the same upgrade shown as a shape, on the first throw after buying it. boost is speed relative
+  // to the item's own base speed, so it is 1 at level 0 and rises with the level, from one source.
+  // amplified on purpose: the honest speed ratio at level 4 is only 1.14, and a 14% longer streak is not a
+  // thing anybody sees. The streak is a picture of the upgrade, so it is drawn from the same ratio, stretched
+  // so the difference reads at a glance. Physics is untouched — this is the trail, not the throw.
+  const boost = from === 'you' ? clamp(1 + (Math.hypot(vx, vy) / it.speed - 1) * 4, 1, 2.4) : 1;
   const p = {
     type, x: from === 'you' ? Art.ORIGIN.x : 0, y: from === 'you' ? Art.ORIGIN.y : 0, vx, vy,
     r: it.r, dmg: it.dmg, grav: GRAV * it.grav, from,
     rot: 0, vr: rand(9, -9), splash: it.splash || 0, splashDmg: it.splashDmg || 0,
-    stun: it.stun || 0, wet: it.wet || 0, bounce: it.bounce || 0, dead: false, life: 0, trail: []
+    stun: it.stun || 0, wet: it.wet || 0, bounce: it.bounce || 0, dead: false, life: 0, trail: [], boost
   };
   G.shots.push(p);
   return p;
@@ -1474,7 +1482,7 @@ function update(dt) {
     p.vy += p.grav * dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     p.rot += p.vr * dt;
-    if (p.life > .02) { p.trail.push({ x: p.x, y: p.y, t: 0 }); if (p.trail.length > 6) p.trail.shift(); }
+    if (p.life > .02) { p.trail.push({ x: p.x, y: p.y, t: 0 }); const cap = 6 + Math.round(6 * ((p.boost || 1) - 1)); if (p.trail.length > cap) p.trail.shift(); }
 
     if (p.from === 'you') {
       for (const e of G.enemies) {
@@ -2070,7 +2078,10 @@ function taperTrail(ctx, pts, wHead, wTail, rgb) {
 function drawShot(ctx, p) {
   // trail: one short fat taper from the object backwards, gone inside two body lengths.
   // long and thin reads as dust; short and thick reads as speed.
-  taperTrail(ctx, p.trail, p.r * 1.55, 2.2, p.from === 'you' ? '255,248,232' : '255,196,168');
+  // the streak is the upgrade you can see: head width and length both follow boost, so a level-4 throw is
+  // visibly a different object in the air from a level-0 one, on the very first throw after the purchase.
+  const b = p.boost || 1;
+  taperTrail(ctx, p.trail, p.r * 1.55 * (1 + (b - 1) * .75), 2.2 + (b - 1) * 2.6, p.from === 'you' ? '255,248,232' : '255,196,168');
   Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : 1.18, p.rot);
 }
 
