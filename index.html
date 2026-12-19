@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r74 · 13:27";
+const BUILD = "r75 · 13:35";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -218,6 +218,14 @@ function ell(ctx, x, y, rx, ry, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, rx
 function ellPath(ctx, x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.closePath(); }
 function inkStroke(ctx, w = 3, c = COL.ink) { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); }
 const FONT = (size, weight = '700') => `${weight} ${size}px "Noto Sans Arabic", "Droid Arabic Naskh", Tahoma, "Segoe UI", sans-serif`;
+// A SIGN IS NOT A WORD. «+» «-» «%» are neutral characters: inside an Arabic line the shaper decides which
+// side of the number they land on, so «+7%» can print as «7%+» depending on what sits beside it — the same
+// token, two shapes, on two screens, decided by the paragraph instead of by the code. Every signed or
+// mixed token is isolated as one LTR run here, so its order is set in one place. One function, not a fix
+// per line: the check fails any drawn string that carries a sign without isolation.
+const LRI = '\u2066', PDI = '\u2069';
+const isoNum = t => LRI + String(t) + PDI;
+
 function text(ctx, str, x, y, size, color = '#fff', align = 'center', weight = '700', stroke = true) {
   ctx.font = FONT(size, weight);
   ctx.textAlign = align; ctx.textBaseline = 'middle';
@@ -1552,20 +1560,20 @@ function updateFx(dt) {
 // ---------------- upgrades ----------------
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: '+' + pc(UP_GAIN.power) + '% سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
-    now: () => '+' + Math.round((playerSpeedMul() - 1) * 100) + '%',
-    next: () => '+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%' },
+  { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+    now: () => isoNum('+' + Math.round((playerSpeedMul() - 1) * 100) + '%'),
+    next: () => isoNum('+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%') },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
   // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
-  { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: '+' + pc(UP_GAIN.ammo) + '% ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
-    now: () => '+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%',
-    next: () => '+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%' },
-  { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: '+' + UP_GAIN.hp + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
-    now: () => '+' + hpBonusAt(G.up.hp || 0) + ' صحة',
-    next: () => '+' + hpBonusAt((G.up.hp || 0) + 1) + ' صحة' },
-  { key: 'crit', name: 'عين صايبة', short: 'عين', desc: '+' + pc(UP_GAIN.crit) + '% ضربة قاضية', max: 4, cost: l => 55 + l * 50,
-    now: () => '+' + Math.round(critChance() * 100) + '%',
-    next: () => '+' + Math.round(critChance((G.up.crit || 0) + 1) * 100) + '%' }
+  { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: isoNum('+' + pc(UP_GAIN.ammo) + '%') + ' ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+    now: () => isoNum('+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%'),
+    next: () => isoNum('+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%') },
+  { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: isoNum('+' + UP_GAIN.hp) + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
+    now: () => isoNum('+' + hpBonusAt(G.up.hp || 0)) + ' صحة',
+    next: () => isoNum('+' + hpBonusAt((G.up.hp || 0) + 1)) + ' صحة' },
+  { key: 'crit', name: 'عين صايبة', short: 'عين', desc: isoNum('+' + pc(UP_GAIN.crit) + '%') + ' ضربة قاضية', max: 4, cost: l => 55 + l * 50,
+    now: () => isoNum('+' + Math.round(critChance() * 100) + '%'),
+    next: () => isoNum('+' + Math.round(critChance((G.up.crit || 0) + 1) * 100) + '%') }
 ];
 function buyUpgrade(key) {
   const u = UPGRADES.find(u => u.key === key);
@@ -2147,7 +2155,7 @@ function drawHUD(ctx) {
   if (G.combo >= 3) {
     const chipW = 46;
     ctx.fillStyle = 'rgba(87,201,106,.92)'; rr(ctx, W / 2 - chipW / 2, 60, chipW, 21, 9); ctx.fill();
-    text(ctx, 'سلسلة ×' + G.combo, W / 2, 71, 11, '#0f2a17');
+    text(ctx, 'سلسلة ' + isoNum('×' + G.combo), W / 2, 71, 11, '#0f2a17');
   }
   // enemies left
   const left = G.enemies.filter(e => e.alive).length;
@@ -2179,7 +2187,7 @@ function drawHUD(ctx) {
     // the row. Dark text on a light card does not need a dark outline.
     text(ctx, it.name, x + bw / 2, y + 38, 11, on ? '#2a1a16' : '#ffe9c0', 'center', '700', !on);
     const ammo = G.ammo[k] || 0;
-    text(ctx, '×' + ammo, x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right', '700', !on);
+    text(ctx, isoNum('×' + ammo), x + bw - 10, y + 50, 10, on ? (ammo ? '#1d5c2a' : '#a01818') : (ammo ? '#9fe0a8' : '#ff8a7a'), 'right', '700', !on);
     if (G.cd[k] > 0) {
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       const frac = G.cd[k] / it.cd;
