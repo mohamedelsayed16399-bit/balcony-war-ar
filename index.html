@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r29 · 05:16";
+const BUILD = "r30 · 05:18";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -253,9 +253,11 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
   // floral dots
   ctx.fillStyle = '#e0c4f5';
   for (let i = 0; i < 6; i++) { circle(ctx, -9 + (i % 2) * 18, -60 + Math.floor(i / 2) * 15, 2); ctx.fill(); }
-  // arms
+  // arms. When she is hit the left arm is drawn last instead, over the veil: her tell is a
+  // gesture, because a niqab has no expression to animate.
   const up = st === 'throw' ? 1 : 0;
-  limb(ctx, -11, -66, -20, -44, 6.5, '#8a4dbf');
+  const hurt = st === 'hurt' ? 1 : 0;
+  if (!hurt) limb(ctx, -11, -66, -20, -44, 6.5, '#8a4dbf');
   limb(ctx, 11, -66, 20, -50 - up * 22, 6.5, '#8a4dbf');
   // hand + rolling pin
   ctx.save(); ctx.translate(20, -50 - up * 22); ctx.rotate(-.2 - up * .5);
@@ -269,7 +271,10 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
   ctx.beginPath(); ctx.moveTo(-15, -70); ctx.quadraticCurveTo(0, -78, 15, -70);
   ctx.quadraticCurveTo(10, -60, 0, -58); ctx.quadraticCurveTo(-10, -60, -15, -70); ctx.closePath();
   ctx.fill(); inkStroke(ctx, 2.4);
-  // head (niqab)
+  // head (niqab) — on a hit the whole head whips on the neck: a scarf is a shape, so a shape is
+  // what carries the hit at 50 px. Rotating about the feet would swing the body instead.
+  ctx.save();
+  if (hurt) { ctx.translate(0, -74); ctx.rotate(-.22); ctx.translate(0, 74); ctx.translate(-3, 2); }
   ctx.beginPath();
   ctx.moveTo(-14, -78); ctx.quadraticCurveTo(-18, -104, 0, -108);
   ctx.quadraticCurveTo(18, -104, 14, -78);
@@ -282,15 +287,39 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
   // eye slit
   ctx.fillStyle = '#f0c6dd'; rr(ctx, -10, -96, 20, 7, 3.5); ctx.fill();
   if (st === 'ko') hitFace(ctx, FACE.umm, st);
+  else if (hurt) {
+    // the pale slit is covered first: drawing shut lids over an open slit leaves a bright stripe
+    ctx.fillStyle = '#38154f'; rr(ctx, -10.5, -96.5, 21, 8, 4); ctx.fill();
+    // the slit narrows to a line: enough to say «that hurt» without inventing a face behind a veil
+    ctx.fillStyle = '#2a0f22'; rr(ctx, -9.5, -94.5, 19, 2.6, 1.3); ctx.fill();
+    ctx.strokeStyle = '#2a0f22'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-8, -100); ctx.lineTo(-2, -97.5); ctx.moveTo(8, -100); ctx.lineTo(2, -97.5); ctx.stroke();
+  }
   else {
     eye(ctx, -4.6, -92.5, 3.1, 1); eye(ctx, 4.6, -92.5, 3.1, 1);
     ctx.strokeStyle = '#2a0f22'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.moveTo(-8, -99); ctx.lineTo(-2, -97.5); ctx.moveTo(8, -99); ctx.lineTo(2, -97.5); ctx.stroke();
   }
-  // scarf tail
+  // scarf tail — flicked out by the blow, so the silhouette gains a shape that was not there
   ctx.fillStyle = '#4a1f6b'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(11, -96); ctx.quadraticCurveTo(20, -86, 15, -68); ctx.quadraticCurveTo(10, -78, 7, -90); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(11, -96);
+  if (hurt) ctx.quadraticCurveTo(31, -105, 27, -82);   // a flag out to the right: the head is round,
+                                                        // so rotating it changes nothing at 50 px;
+                                                        // the tail leaving the head is what shows
+  else ctx.quadraticCurveTo(20, -86, 15, -68);
+  ctx.quadraticCurveTo(10, -78, 7, -90); ctx.closePath();
   ctx.fill(); ctx.stroke();
+  ctx.restore();   // end of the head jolt
+  // her hand comes up to the veil: the gesture, drawn after the head so it reads on top of it
+  if (hurt) {
+    // the hand has to break the outline, not sit inside it: a dot on the veil is not a gesture
+    limb(ctx, -12, -66, -19, -83, 7, '#8a4dbf');
+    ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+    circle(ctx, -16, -87, 5.4); ctx.fill(); ctx.stroke();
+    // fingers, so it is a hand and not a ball
+    ctx.fillStyle = COL.skin2;
+    for (let i = 0; i < 2; i++) { circle(ctx, -18 + i * 4, -92, 2.2); ctx.fill(); ctx.stroke(); }
+  }
   ctx.restore();
 };
 
@@ -1087,7 +1116,10 @@ function popText(x, y, str, color = '#fff', size = 16, bg = false) {
 function hitEnemy(e, p) {
   const crit = Math.random() < critChance();
   let dmg = p.dmg * (crit ? 2 : 1);
-  e.hp -= dmg; e.flash = .18; e.hitT = .18; e.face = .26;
+  e.hp -= dmg; e.flash = .18; e.hitT = .18;
+  // أم فاطمة's tell is a gesture, not an expression: a shape takes longer to notice than a face,
+  // and her hand has to still be up when the burst has gone
+  e.face = e.type === 'umm' ? .40 : .26;
   e.recoil = 1; e.recoilDir = p.vx > 0 ? 1 : -1;
   // the freeze scales with the blow: heavier item, or a crit, holds the frame longer
   G.hitStop = Math.max(G.hitStop, clamp(.035 + dmg * .0016, .045, .11));
@@ -1397,6 +1429,9 @@ function render() {
   // is the part that says «that hurt». It rides the same shove as the body.
   for (const e of G.enemies) {
     if (!e.alive || !(e.face > 0) || !FACE[e.type]) continue;
+    // أم فاطمة wears a niqab: drawing a face on it is inventing one. She gets a scarf jolt and a
+    // hand to the veil instead, drawn inside her own art function.
+    if (e.type === 'umm') continue;
     ctx.save();
     recoilXform(ctx, e);
     ctx.translate(e.x, e.y); ctx.scale(e.s, e.s);
