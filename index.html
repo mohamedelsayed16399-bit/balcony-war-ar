@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r72 · 13:11";
+const BUILD = "r73 · 13:18";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2397,7 +2397,29 @@ function drawMenu(ctx) {
   text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
   ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
-  text(ctx, AudioKit.soundOn ? '🔊' : '🔇', W - 37, 579, 13, '#ffe9c0');
+  // DRAWN, NOT TYPED. This was the emoji 🔊/🔇 — a glyph from the system font on a screen whose next line
+  // says «كل الرسم بالكود». On a device without the emoji it is a tofu box, and on one with it the colour
+  // emoji ignores the palette. Same pill, same hit box, an icon made of the same shapes as the rest of the
+  // game: a cone, two arcs when the sound is on, a red slash when it is off.
+  {
+    const cx = W - 37, cy = 579;
+    ctx.fillStyle = '#ffe9c0';
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, cy - 3); ctx.lineTo(cx - 4, cy - 3); ctx.lineTo(cx + 2, cy - 8);
+    ctx.lineTo(cx + 2, cy + 8); ctx.lineTo(cx - 4, cy + 3); ctx.lineTo(cx - 9, cy + 3);
+    ctx.closePath(); ctx.fill();
+    if (AudioKit.soundOn) {
+      ctx.strokeStyle = '#ffe9c0'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      for (const r of [4, 7]) {
+        ctx.beginPath(); ctx.arc(cx + 3, cy, r, -.85, .85); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    } else {
+      ctx.strokeStyle = '#ff8a7a'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx + 4, cy - 7); ctx.lineTo(cx + 12, cy + 7); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+  }
   G.buttons.push({ id: 'sound', x: W - 62, y: 566, w: 50, h: 26 });
   text(ctx, 'كل الرسم بالكود — من غير أي أصول خارجية', W / 2, 618, 9.5, 'rgba(255,255,255,.5)');
 }
