@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r20 · 04:20";
+const BUILD = "r20 · 04:25";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -994,7 +994,9 @@ function hitEnemy(e, p) {
   G.hitStop = Math.max(G.hitStop, clamp(.035 + dmg * .0016, .045, .11));
   G.shake = Math.max(G.shake, crit ? 11 : 6.5);
   // impact spark: bright ring + spokes at the contact point, sized by the damage
-  G.sparks.push({ x: p.x, y: p.y, t: 0, life: .16 + Math.min(.10, dmg * .0018), size: 9 + Math.min(12, dmg * .30), col: crit ? '#fff3c4' : '#fffaf0', ring: crit ? 4.4 : 3.4 });
+  const kx = (p.vx > 0 ? 1 : -1) * 13 * e.s;
+  const bx2 = e.x + kx, by2 = e.y - 52 * e.s;
+  G.sparks.push({ x: bx2, y: by2, t: 0, life: .16 + Math.min(.10, dmg * .0018), size: 9 + Math.min(12, dmg * .30), col: crit ? '#fff3c4' : '#fffaf0', ring: crit ? 4.4 : 3.4 });
   // debug: hold the exact impact frame so it can be photographed from the live page
   if (window.__POH) G.hitStop = 1e3;
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
@@ -1416,7 +1418,14 @@ function drawEnemy(ctx, e) {
   }
   const windup = e.wind > 0 ? 1 : 0;
   const rec = e.recoil || 0;
-  if (rec > 0) { ctx.save(); ctx.translate((e.recoilDir || 1) * rec * 13 * e.s, -rec * 4 * e.s); ctx.rotate((e.recoilDir || 1) * rec * .18); }
+  if (rec > 0) {
+    // knockback: shove + lean, rotated around the character's own feet (rotating about the
+    // canvas origin used to swing the whole sprite ~35px sideways on every hit)
+    ctx.save();
+    ctx.translate(e.x + (e.recoilDir || 1) * rec * 13 * e.s, e.y - rec * 4 * e.s);
+    ctx.rotate((e.recoilDir || 1) * rec * .18);
+    ctx.translate(-e.x, -e.y);
+  }
   const st = e.stun > 0 ? 'stun' : (windup ? 'throw' : 'idle');
   ctx.save();
   if (e.flash > 0) { ctx.globalAlpha = 1; }
@@ -1434,8 +1443,8 @@ function drawEnemy(ctx, e) {
   }
   // hit flash overlay
   if (e.flash > 0) {
-    ctx.globalAlpha = Math.min(.44, e.flash * 2.2);
-    ctx.fillStyle = '#ffd9a0';
+    ctx.globalAlpha = Math.min(.50, e.flash * 2.8);
+    ctx.fillStyle = '#fff3d0';
     ell(ctx, e.x, e.y - 52 * e.s, 22 * e.s, 44 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
   }
