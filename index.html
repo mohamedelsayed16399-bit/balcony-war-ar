@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r14 · 04:02";
+const BUILD = "r15 · 04:05";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -444,17 +444,16 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     ctx.fillStyle = COL.leaf;
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; ell(ctx, Math.cos(a) * 4, Math.sin(a) * 4 - 7, 4, 2, a); ctx.fill(); }
   } else if (type === 'slipper') {
-    // top view flip-flop: rounded sole, toe post, two thin straps back to the sides
+    // top view: sole + ONE thick strap across the width, with a shadow under it
     ctx.save();
     ctx.fillStyle = '#c9803f';
     rr(ctx, -11.5, -5.5, 23, 11, 5.2); ctx.fill();
     ctx.strokeStyle = COL.ink; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,240,207,.35)';
-    rr(ctx, -9, -3.6, 18, 2.6, 1.3); ctx.fill();
-    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.3; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(6.2, .2); ctx.lineTo(-2.4, -4.2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(6.2, .2); ctx.lineTo(-2.4, 4.6); ctx.stroke();
-    ctx.fillStyle = '#4a2a18'; circle(ctx, 6.6, .2, 1.7); ctx.fill();
+    ctx.fillStyle = '#fff0cf';
+    rr(ctx, .4, -6.3, 5.2, 12.6, 2.4); ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(74,42,24,.5)';
+    rr(ctx, 5.8, -5.3, 1.5, 10.6, .7); ctx.fill();
     ctx.restore();
   } else if (type === 'water') {
     ctx.fillStyle = COL.water;
@@ -1525,11 +1524,14 @@ function drawHUD(ctx) {
   const bw = 74, bh = 58, gap = 6;
   const totalW = bw * 4 + gap * 3;
   const startX = (W - totalW) / 2, y = H - bh - 8;
+  // solid backing so the road markings behind the row can't read as a divider inside the cards
+  ctx.fillStyle = '#160d18';
+  rr(ctx, startX - 8, y - 8, totalW + 16, bh + 16, 14); ctx.fill();
   ITEM_ORDER.forEach((k, i) => {
     const x = startX + i * (bw + gap);
     const on = G.sel === k;
     const it = ITEMS[k];
-    ctx.fillStyle = on ? 'rgba(255,212,94,.92)' : 'rgba(18,10,24,.72)';
+    ctx.fillStyle = on ? '#ffd45e' : '#1c1020';
     rr(ctx, x, y, bw, bh, 10); ctx.fill();
     ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,210,120,.35)'; ctx.lineWidth = on ? 2.4 : 1.4; ctx.stroke();
     Art.item(ctx, k, x + bw / 2, y + 20, k === 'slipper' ? 1.32 : 1.05, 0);
