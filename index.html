@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r102 · 19:00 · 42dc2b03";
+const BUILD = "r103 · 19:04 · 2ea329cc";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1866,7 +1866,16 @@ function render() {
   }
   // enemies back-to-front
   const order = G.enemies.slice().sort((a, b) => a.y - b.y);
-  for (const e of order) drawEnemy(ctx, e);
+  // A parapet floor hides the enemy's feet, so his contact shadow — which is drawn at his feet, below
+  // the wall's top edge — fell on the wall's face as a dark smudge attached to nothing. Clip the figure
+  // at the parapet top: the wall already covers that part of him, and the coping stone covers the seam.
+  for (const e of order) {
+    const bb = Art.BALC.find(z => Math.abs(z.y - e.y) < 6);
+    if (bb && bb.v === 1) {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 360, bb.y - 20); ctx.clip();
+      drawEnemy(ctx, e); ctx.restore();
+    } else drawEnemy(ctx, e);
+  }
   for (const b of Art.BALC) Art.balconyFront(ctx, b);
 
   // projectiles
