@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r73 · 13:18";
+const BUILD = "r74 · 13:27";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1132,6 +1132,7 @@ function resetRun(kind, wave) {
   // leftover shake. Cleared here, in the one place a run begins.
   G.combo = 0; G.lastHit = -9; G.shake = 0; G.flash = 0; G.hitFlash = 0; G.slowmo = 0;
   G.paused = false;   // a run never starts frozen, whatever the last one ended in
+  G.recordThisRun = false;
   resetInputState();
   startWave(G.wave);
 }
@@ -1407,7 +1408,15 @@ function hurtPlayer(p) {
   G.sparks.push({ x: p.x, y: p.y, t: 0, life: .18, size: 10, col: '#ffb3a0', ring: 3.4 });
   popText(Art.YOU.x - 30, Art.YOU.y - 96, '-' + dmg, '#ff6b52', 16);
   const dead = G.hp <= 0 && !G.over;
-  if (dead) { G.hp = 0; G.over = true; G.mode = 'lose'; }
+  if (dead) {
+    G.hp = 0; G.over = true; G.mode = 'lose';
+    // REACHED, NOT ONLY CLEARED. The record was written only when a wave was cleared, so a run that
+    // died on wave 5 said «وصلت للموجة 5» on the card and the menu, one tap later, said «أعلى موجة
+    // وصلتها 4». Two screens answering one question differently. The badge is decided before the
+    // write, because after it the run IS the record.
+    G.recordThisRun = G.wave > (Store.data.best || 0);
+    Store.data.best = Math.max(Store.data.best || 0, G.wave); Store.save();
+  }
   // audio last: state is already settled before any sound is attempted
   AudioKit.sfx('hurt');
   Buzz.hit(dead ? 90 : 40);
@@ -2558,7 +2567,7 @@ function drawLose(ctx) {
   // good. The record is written on the wave-clear screen, so beating it means this run got further
   // than any run before it.
   const best = Math.max(0, (typeof Store !== 'undefined' && Store.data && Store.data.best) || 0);
-  const record = G.wave > best;
+  const record = (typeof G.recordThisRun === 'boolean') ? G.recordThisRun : (G.wave > best);
   if (best > 0 || record) {
     // on a pill: the street behind it is busy, and a line of 12px text laid straight over a
     // balcony rail is not readable at 360
