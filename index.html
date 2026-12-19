@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r39 · 06:21";
+const BUILD = "r40 · 06:41";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2137,6 +2137,23 @@ function drawLose(ctx) {
   text(ctx, 'البلكونة وقعت!', W / 2, 190, 28, '#ff8a7a');
   text(ctx, 'وصلت للموجة ' + G.wave, W / 2, 232, 16, '#fff');
   text(ctx, 'نقطك: ' + G.score, W / 2, 258, 14, '#ffd45e');
+  // the run that just ended, against the best one on this device: a loss is the moment a player
+  // decides whether to play again, and «وصلت للموجة 3» alone says nothing about whether that is
+  // good. The record is written on the wave-clear screen, so beating it means this run got further
+  // than any run before it.
+  const best = Math.max(0, (typeof Store !== 'undefined' && Store.data && Store.data.best) || 0);
+  const record = G.wave > best;
+  if (best > 0 || record) {
+    // on a pill: the street behind it is busy, and a line of 12px text laid straight over a
+    // balcony rail is not readable at 360
+    const s2 = record ? 'أبعد من أي مرة قبل كده!' : ('أحسن موجة: ' + best);
+    ctx.font = FONT(12, '700');
+    const tw = ctx.measureText(s2).width;
+    ctx.fillStyle = record ? 'rgba(34,74,44,.92)' : 'rgba(24,14,30,.86)';
+    rr(ctx, W / 2 - tw / 2 - 10, 272, tw + 20, 22, 11); ctx.fill();
+    if (record) { ctx.strokeStyle = 'rgba(143,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    text(ctx, s2, W / 2, 283, 12, record ? '#bff5cd' : 'rgba(255,255,255,.72)');
+  }
   G.buttons = [];
   const y = 320;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 22, 192, 46, 14); ctx.fill();
