@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r66 · 12:18";
+const BUILD = "r67 · 12:29";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -76,7 +76,7 @@ const COL = {
 
 // ---------------- audio (fully synthesized, no files) ----------------
 const AudioKit = {
-  ctx: null, master: null, musicOn: true, musicTimer: null, step: 0,
+  ctx: null, master: null, soundOn: true, musicTimer: null, step: 0,
   init() {
     try {
       if (this.ctx) return;
@@ -89,8 +89,17 @@ const AudioKit = {
     } catch (e) { this.ctx = null; this.master = null; }
   },
   resume() { try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { } },
+  // ONE SWITCH FOR ALL OF IT. «الصوت: مقفول» on the pause card and the speaker on the menu both used
+  // to stop only the music loop: every throw, splat, hurt and win kept playing behind a control that
+  // said the sound was off. A control that lies is worse than no control. The gate is here, at the
+  // source, so nothing is even created while it is off — not just made inaudible.
+  setSound(on) {
+    this.soundOn = !!on;
+    if (this.master) { try { this.master.gain.value = on ? .5 : 0; } catch (e) { } }
+    return this.soundOn;
+  },
   tone(freq, dur, type = 'sine', vol = .25, slideTo = null, delay = 0) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.soundOn) return;
     try {
     const t0 = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
@@ -103,7 +112,7 @@ const AudioKit = {
     } catch (e) { }
   },
   noise(dur, vol = .2, hp = 900, delay = 0) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.soundOn) return;
     try {
     const t0 = this.ctx.currentTime + delay;
     const n = Math.floor(this.ctx.sampleRate * dur);
@@ -141,7 +150,7 @@ const AudioKit = {
     const bass = [146.83, 146.83, 155.56, 146.83];
     const tick = () => {
       try {
-      if (!this.musicOn) { this.musicTimer = setTimeout(tick, 320); return; }
+      if (!this.soundOn) { this.musicTimer = setTimeout(tick, 320); return; }
       const s = this.step++ % 16;
       if (s % 4 === 0) this.tone(bass[(this.step >> 2) % 4], .34, 'triangle', .1);
       if (s % 2 === 0) {
@@ -2224,7 +2233,7 @@ function drawPause(ctx) {
     G.buttons.push({ id, x: cx + 22, y, w: cw - 44, h: 44 });
   };
   row('كمّل', cy + 62, 'resume', true);
-  row(AudioKit.musicOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false);
+  row(AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false);
   // «من الأول» wiped a run on ONE tap, and it sits 54px under the mute row on a phone. It now says
   // what it would cost — the wave number, read from the run itself — and needs a second tap. Any other
   // tap cancels it, and it expires on its own, so a confirm can never sit there waiting to be finished.
@@ -2330,7 +2339,7 @@ function drawMenu(ctx) {
   text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
   ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
-  text(ctx, AudioKit.musicOn ? '🔊' : '🔇', W - 37, 579, 13, '#ffe9c0');
+  text(ctx, AudioKit.soundOn ? '🔊' : '🔇', W - 37, 579, 13, '#ffe9c0');
   G.buttons.push({ id: 'sound', x: W - 62, y: 566, w: 50, h: 26 });
   text(ctx, 'كل الرسم بالكود — من غير أي أصول خارجية', W / 2, 618, 9.5, 'rgba(255,255,255,.5)');
 }
@@ -2509,9 +2518,18 @@ function setPaused(on) {
   return true;
 }
 
+// the menu's speaker and the pause card's mute row are the same switch, written in one place, so the
+// label, the saved preference and the sound can never disagree
+function toggleSound() {
+  const on = AudioKit.setSound(!AudioKit.soundOn);
+  Store.data.sound = on; Store.save();
+  if (on) AudioKit.sfx('ui');   // no confirmation blip while muted — that would be the old bug again
+  return on;
+}
+
 function firstTouch() {
   AudioKit.init(); AudioKit.resume();
-  AudioKit.musicOn = Store.data.sound !== false;
+  AudioKit.setSound(Store.data.sound !== false);
   AudioKit.startMusic();
 }
 
@@ -2521,7 +2539,7 @@ function onDown(p) {
     const b = hitButton(p);
     if (b === 'play') { resetRun('camp', 1); AudioKit.sfx('ui'); }
     else if (b === 'challenge') { resetRun('challenge', 1); AudioKit.sfx('ui'); }
-    else if (b === 'sound') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
+    else if (b === 'sound') { toggleSound(); }
     return;
   }
   if (G.mode === 'waveclear') { G.mode = 'upgrade'; AudioKit.sfx('ui'); return; }
@@ -2545,7 +2563,7 @@ function onDown(p) {
     if (b === 'pquit2') { setPaused(false); resetRun(G.modeKind, 1); return; }   // the second tap: it happens
     if (b === 'pquit') { G.pauseConfirm = PAUSE_CONFIRM_T; AudioKit.sfx('ui'); return; }  // the first: ask
     if (b === 'resume') { if (setPaused(false)) AudioKit.sfx('ui'); }
-    else if (b === 'pmute') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
+    else if (b === 'pmute') { toggleSound(); }
     else G.pauseConfirm = 0;   // a tap that is not the question is an answer of no
     return;
   }
