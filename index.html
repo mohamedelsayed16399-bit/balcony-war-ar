@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r46 · 08:10";
+const BUILD = "r47 · 08:26";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1026,6 +1026,13 @@ const ITEMS = {
   egg: { name: 'بيضة', dmg: 12, r: 8, speed: 720, grav: .95, ammo: 6, cd: .34, splash: 0, stun: 1.7 }
 };
 const ITEM_ORDER = ['tomato', 'slipper', 'water', 'egg'];
+// WHAT EACH ITEM IS FOR, read off the item's own numbers rather than written beside them: a tag
+// that says «بترش» on something with no splash is the r45 bug in words. Order matters — the first
+// property that is set wins, and the fallback only claims «أعلى ضرر» for the item that has it.
+const itemTag = it => it.splash ? 'بترش على اللي حواليه'
+  : it.stun ? 'بتوقّف اللي تيجي فيه'
+  : it.bounce ? 'بتتهزّ وبتكمل'
+  : it.dmg === Math.max(...ITEM_ORDER.map(k => ITEMS[k].dmg)) ? 'أعلى ضرر' : 'الأساسي';
 
 const ENEMIES = {
   kid: { name: 'الواد بتاع الدكان', hp: 48, dmg: 5, item: 'can', interval: 2.15, spread: .06, short: 'الواد' },
@@ -1069,7 +1076,7 @@ const G = {
   hp: 120, maxHp: 120, coins: 0, score: 0, t: 0,
   enemies: [], shots: [], parts: [], texts: [], shake: 0, flash: 0,
   sel: 'tomato', ammo: {}, cd: {}, up: { power: 0, ammo: 0, hp: 0, crit: 0 },
-  hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null,
+  hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null, tagT: 0,
   hitFlash: 0, hurtT: 0, hurtDir: 1, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0, sparks: []
 };
 
@@ -1119,6 +1126,7 @@ function startWave(n) {
   G.maxAmmo = {};
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
   G.throws = 0; G.hits = 0; G.regen = 0;
+  G.tagT = 2.6;   // say what the item in your hand is for, every wave
   G.arrowT = 1.8;
   G.mode = 'play';
   G.banner = { text: 'الموجة ' + n, sub: G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '', t: 0, life: 1.5 };
@@ -1400,6 +1408,7 @@ function updateFx(dt) {
   if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
   if (G.hurtT > 0) G.hurtT = Math.max(0, G.hurtT - dt);
   if (G.lastArc) { G.lastArc.t += dt; if (G.lastArc.t > .55) G.lastArc = null; }
+  if (G.tagT > 0) G.tagT = Math.max(0, G.tagT - dt);
   if (G.flyers && G.flyers.length) {
     for (const f of G.flyers) f.t += dt * 1.7;
     G.flyers = G.flyers.filter(f => f.t < 1);
@@ -2024,10 +2033,25 @@ function drawHUD(ctx) {
     }
   });
   // hint — sits above the street band, clear of the item cards
-  if (G.wave === 1 && G.throws < 2 && G.mode === 'play') {
+  const hintOn = G.wave === 1 && G.throws < 2 && G.mode === 'play';
+  if (hintOn) {
     ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, W / 2 - 98, 484, 196, 30, 15); ctx.fill();
     ctx.strokeStyle = 'rgba(255,212,94,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
     text(ctx, 'اسحب في اتجاه البلكونات وسيب', W / 2, 500, 12, '#fff6d0');
+  }
+  // THE SAME BAR, AFTER THE GESTURE IS LEARNED. Four items with four different behaviours and
+  // nothing on screen said what any of them was for; the drag hint vanished after the first throw
+  // and took the whole teaching surface with it. Amber means «do this now»; green means «this is
+  // what you are holding». Shown for a beat when the item changes or a wave starts, then it goes.
+  if (!hintOn && G.tagT > 0 && G.mode === 'play') {
+    const tag = itemTag(ITEMS[G.sel]);
+    ctx.font = FONT(12, '700');
+    const tw = ctx.measureText(tag).width, pw = Math.max(150, tw + 32);
+    ctx.globalAlpha = Math.min(1, G.tagT / .45);
+    ctx.fillStyle = 'rgba(18,10,24,.84)'; rr(ctx, W / 2 - pw / 2, 484, pw, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(143,240,168,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, tag, W / 2, 500, 12, '#dff8e4');
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -2294,7 +2318,7 @@ function onDown(p) {
   if (p.y >= y - 6) {
     for (let i = 0; i < 4; i++) {
       const x = startX + i * (bw + gap);
-      if (p.x >= x - 2 && p.x <= x + bw + 2) { G.sel = ITEM_ORDER[i]; AudioKit.sfx('ui'); return; }
+      if (p.x >= x - 2 && p.x <= x + bw + 2) { G.sel = ITEM_ORDER[i]; G.tagT = 2.6; AudioKit.sfx('ui'); return; }
     }
   }
   // start aiming
