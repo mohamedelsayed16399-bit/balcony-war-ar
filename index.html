@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r90 · 15:13";
+const BUILD = "r93 · 15:26";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1769,9 +1769,9 @@ function render() {
   // «أنت» tag so the player never confuses himself with a neighbour
   if (G.mode === 'play' || G.mode === 'waveclear') {
     const py = Art.YOU.y - 104;
-    ctx.fillStyle = 'rgba(18,10,24,.78)'; rr(ctx, Art.YOU.x - 17, py - 9, 34, 17, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(18,10,24,.78)'; rr(ctx, Art.YOU.x - 21, py - 10, 42, 20, 9); ctx.fill();
     ctx.strokeStyle = 'rgba(140,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
-    text(ctx, 'أنت', Art.YOU.x, py, 9.5, '#bff5cd', 'center', '700', false);
+    text(ctx, 'أنت', Art.YOU.x, py, 12, '#bff5cd', 'center', '700', false);
   }
   // one-off hint arrow toward the nearest neighbour at the start of every wave
   if (G.arrowT > 0 && G.mode === 'play' && !G.aiming && G.throws === 0) {
@@ -2043,7 +2043,7 @@ function drawEnemy(ctx, e) {
   const hidden = br && e.x + tw / 2 > br.x && e.x - tw / 2 < br.x + br.w && ty + 7 > br.y && ty - 7 < br.y + br.h;
   if (!hidden) {
     ctx.globalAlpha = .95;
-    text(ctx, e.short, e.x, ty, 9.5, '#ffe9c0', 'center', '700');
+    text(ctx, e.short, e.x, ty, 12, '#ffe9c0', 'center', '700');
     ctx.globalAlpha = 1;
   }
   // windup telegraph
@@ -2183,7 +2183,7 @@ function drawHUD(ctx) {
   // THE LABEL HAS TO SURVIVE THE BAR EMPTYING. «بلكونتك» was dark green on the green fill with no
   // outline — which read fine at full health and turned into dark-on-dark the moment the fill receded,
   // exactly when the number matters most. Light letters with a dark rim read on the fill AND on the track.
-  text(ctx, 'بلكونتك', 56, 21, 9.5, '#f6fff7', 'center', '700', true);
+  text(ctx, 'بلكونتك', 56, 21, 12, '#f6fff7', 'center', '700', true);
   // PAUSE. G.paused has been in the state object since the first build and nothing ever read it: a
   // phone call in the middle of wave 4 cost the wave, and there was no way to stop or mute without
   // killing the app. The control is drawn here and hit-tested in onDown; the icon is two bars drawn
@@ -2442,7 +2442,7 @@ function drawMenu(ctx) {
     text(ctx, label, W / 2, y - (sub ? 6 : 0), main ? 21 : 20, main ? '#12351d' : '#ffe9c0', 'center', '700', !main);
     // the sub-line has the same problem in miniature: 9.5px dark green under a 2px dark halo on a green
     // fill is a 2px halo around a 9.5px letter — it ate the counters too. Same rule, one line down.
-    if (sub) text(ctx, sub, W / 2, y + 14, 9.5, main ? '#123a1c' : '#c9a97a', 'center', '700', !main);   // 6.05:1 on the green, was 3.81
+    if (sub) text(ctx, sub, W / 2, y + 15, 12, main ? '#123a1c' : '#c9a97a', 'center', '700', !main);   // 6.05:1 on the green, was 3.81
     G.buttons.push({ id, x: W / 2 - 108, y: y - 26, w: 216, h: 52 });
   };
   // «DID MY PROGRESS SAVE?» is the first question a returning player has, and the only place the
@@ -2484,8 +2484,8 @@ function drawMenu(ctx) {
     ctx[i ? 'lineTo' : 'moveTo'](mx + Math.cos(a3) * r3, my + Math.sin(a3) * r3);
   }
   ctx.closePath(); ctx.fill();
-  text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 11, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
-  text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 9.5, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
+  text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 12, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
+  text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 12, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
   text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
   ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
@@ -2513,7 +2513,10 @@ function drawMenu(ctx) {
     }
   }
   G.buttons.push({ id: 'sound', x: W - 62, y: 566, w: 50, h: 26 });
-  text(ctx, 'كل الرسم بالكود — من غير أي أصول خارجية', W / 2, 618, 9.5, 'rgba(255,255,255,.5)');
+  // 12px floor, and the short version of the line rather than a smaller one: «كل الرسم بالكود — من غير أي
+  // أصول خارجية» was 9.5px at 50% white, the weakest text on the screen and the only claim the game makes
+  // about itself. Shortened to fit the floor and lifted to 72% white.
+  text(ctx, 'كل الرسم بالكود', W / 2, 618, 12, 'rgba(255,255,255,.72)');
 }
 
 function drawWaveClear(ctx) {
