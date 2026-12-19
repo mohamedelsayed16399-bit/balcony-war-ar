@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r63 · 11:53";
+const BUILD = "r64 · 12:03";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1103,6 +1103,7 @@ function resetRun(kind, wave) {
   // throwing anything, and a drag that was live when the wave ended came back as a held aim and a
   // leftover shake. Cleared here, in the one place a run begins.
   G.combo = 0; G.lastHit = -9; G.shake = 0; G.flash = 0; G.hitFlash = 0; G.slowmo = 0;
+  G.paused = false;   // a run never starts frozen, whatever the last one ended in
   resetInputState();
   startWave(G.wave);
 }
@@ -1743,6 +1744,7 @@ function render() {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
+  if (G.mode === 'play' && G.paused) drawPause(ctx);
   if (View.oy < 24 * View.dpr) drawBuildStamp(ctx, false);
 }
 
@@ -2057,12 +2059,22 @@ function drawHUD(ctx) {
   ctx.strokeStyle = 'rgba(255,210,120,.35)'; ctx.lineWidth = 1.4; ctx.stroke();
   // hp
   const hpFrac = clamp(G.hp / G.maxHp, 0, 1);
-  ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, 14, 15, 108, 12, 6); ctx.fill();
-  if (G.hpPulse > 0) { ctx.fillStyle = `rgba(255,90,70,${G.hpPulse * .35})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
-  if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
+  // the bar gave up 24px of width so a pause control could live inside the top bar, on the left
+  // where a system control belongs: 84 is still wide enough for «بلكونتك» inside it.
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, 14, 15, 84, 12, 6); ctx.fill();
+  if (G.hpPulse > 0) { ctx.fillStyle = `rgba(255,90,70,${G.hpPulse * .35})`; rr(ctx, 10, 11, 92, 20, 8); ctx.fill(); }
+  if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 92, 20, 8); ctx.fill(); }
   ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
-  rr(ctx, 14, 15, 108 * hpFrac, 12, 6); ctx.fill();
-  text(ctx, 'بلكونتك', 68, 21, 9.5, '#0f2a17', 'center', '700', false);
+  rr(ctx, 14, 15, 84 * hpFrac, 12, 6); ctx.fill();
+  text(ctx, 'بلكونتك', 56, 21, 9.5, '#0f2a17', 'center', '700', false);
+  // PAUSE. G.paused has been in the state object since the first build and nothing ever read it: a
+  // phone call in the middle of wave 4 cost the wave, and there was no way to stop or mute without
+  // killing the app. The control is drawn here and hit-tested in onDown; the icon is two bars drawn
+  // in code like everything else, not a glyph that depends on a font.
+  G.pauseBtn = { x: 104, y: 10, w: 44, h: 36 };
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, 104, 10, 44, 36, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.45)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#ffe9c0'; rr(ctx, 118, 20, 6, 16, 2); ctx.fill(); rr(ctx, 128, 20, 6, 16, 2); ctx.fill();
   // wave
   text(ctx, 'الموجة ' + G.wave, W / 2 + 16, 20, 15, '#fff');
   text(ctx, 'نقط: ' + G.score, W / 2 + 16, 38, 11, '#ffd45e');
@@ -2195,6 +2207,27 @@ function drawBanner(ctx) {
 }
 
 // ---------------- screens ----------------
+// THE PAUSE CARD. Every element on this screen sits on the card, same rule as r54/r55/r57: nothing
+// floats on the street. Three choices, the one that gets you back in the game first and in green.
+function drawPause(ctx) {
+  ctx.fillStyle = 'rgba(10,5,14,.62)'; ctx.fillRect(0, 0, W, H);
+  const cw = 250, cx = (W - cw) / 2, cy = 196, ch = 240;
+  ctx.fillStyle = 'rgba(34,20,44,.97)'; rr(ctx, cx, cy, cw, ch, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.6)'; ctx.lineWidth = 2; ctx.stroke();
+  text(ctx, 'وقفة', W / 2, cy + 34, 24, '#ffe9c0');
+  G.buttons = [];
+  const row = (label, y, id, main) => {
+    ctx.fillStyle = main ? '#57c96a' : 'rgba(255,255,255,.10)';
+    rr(ctx, cx + 22, y, cw - 44, 44, 12); ctx.fill();
+    ctx.strokeStyle = main ? '#d6ffdf' : 'rgba(255,210,120,.45)'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, label, W / 2, y + 22, 17, main ? '#12351d' : '#ffe9c0', 'center', '700', !main);
+    G.buttons.push({ id, x: cx + 22, y, w: cw - 44, h: 44 });
+  };
+  row('كمّل', cy + 62, 'resume', true);
+  row(AudioKit.musicOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false);
+  row('من الأول', cy + 170, 'pquit', false);
+}
+
 function drawScreens(ctx) {
   if (G.mode === 'menu') return drawMenu(ctx);
   if (G.mode === 'waveclear') return drawWaveClear(ctx);
@@ -2486,6 +2519,21 @@ function onDown(p) {
   }
   if (G.mode !== 'play') return;
 
+  // paused: the card owns the screen, nothing below it reacts
+  if (G.paused) {
+    const b = hitButton(p);
+    if (b === 'resume') { G.paused = false; AudioKit.sfx('ui'); }
+    else if (b === 'pmute') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
+    else if (b === 'pquit') { G.paused = false; resetRun(G.modeKind, 1); }
+    return;
+  }
+  // the pause control in the top bar, before the item bar and before aiming, so a tap on it can
+  // never turn into a throw
+  const pb = G.pauseBtn;
+  if (pb && p.x >= pb.x && p.x <= pb.x + pb.w && p.y >= pb.y && p.y <= pb.y + pb.h) {
+    G.paused = true; G.aiming = null; dragging = false; AudioKit.sfx('ui'); return;
+  }
+
   // item bar
   const bw = 74, bh = 58, gap = 6, totalW = bw * 4 + gap * 3;
   const startX = (W - totalW) / 2, y = H - bh - 8;
@@ -2636,6 +2684,9 @@ function frame(ts) {
   if (FPSM.t0) { FPSM.n++; const el = ts - FPSM.t0; if (el >= 500) { FPSM.fps = Math.round(FPSM.n * 1000 / el); FPSM.n = 0; FPSM.t0 = ts; } } else { FPSM.t0 = ts; }
   if (dt > .25) dt = .25;
   if (G.hitStop > 0) { G.hitStop -= dt; render(); requestAnimationFrame(frame); return; }
+  // A PAUSED WORLD DOES NOT STEP. The clock keeps running for the renderer (so the card can breathe)
+  // but update() is never called and the accumulator is thrown away, so nothing jumps on resume.
+  if (G.paused) { acc = 0; lastT = ts; render(); requestAnimationFrame(frame); return; }
   acc += dt;
   let guard = 0;
   while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
