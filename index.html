@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r51 · 09:29";
+const BUILD = "r52 · 09:47";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1093,6 +1093,12 @@ function resetRun(kind, wave) {
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
   G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.hurtT = 0; G.flyers = [];
   G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
+  // EVERYTHING THAT BELONGS TO THE RUN THAT JUST ENDED GOES WITH IT. The streak was never cleared,
+  // so a player who lost on a streak started the next run with «سلسلة ×3» already on the HUD before
+  // throwing anything, and a drag that was live when the wave ended came back as a held aim and a
+  // leftover shake. Cleared here, in the one place a run begins.
+  G.combo = 0; G.lastHit = -9; G.shake = 0; G.flash = 0; G.hitFlash = 0; G.slowmo = 0;
+  resetInputState();
   startWave(G.wave);
 }
 
@@ -2487,6 +2493,14 @@ function applyInput() {
   if (I.select !== null && I.select !== undefined) { selectItem(I.select | 0); I.select = null; }
   if (typeof I.angle === 'number' && isFinite(I.angle)) aimFrom(clampAngle(I.angle), clamp(I.power, .18, 1));
   if (I.release) { I.release = false; releaseThrow(); }
+}
+
+// a new run starts with nothing held: a drag that was live when the wave ended must not survive it,
+// and the channel starts from rest too
+function resetInputState() {
+  dragging = false; dragStart = null;
+  G.aiming = null; G.lastArc = null; G.release = null;
+  if (S.input) { S.input.release = false; S.input.select = null; S.input.angle = null; S.input.power = 0; }
 }
 
 function bindInput() {
