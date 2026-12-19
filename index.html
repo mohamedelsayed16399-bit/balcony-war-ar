@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r68 · 12:38";
+const BUILD = "r69 · 12:47";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1281,7 +1281,11 @@ function autoSelectAfterEmpty(spent) {
     const k2 = ITEM_ORDER[(i0 + k) % ITEM_ORDER.length];
     if ((G.ammo[k2] || 0) > 0) {
       G.sel = k2; G.tagT = 2.6;
-      popText(W / 2, H - 78, ITEMS[spent].name + ' خلصت', '#ffd45e', 13, true);
+      // THE MESSAGE GOES ON THE SURFACE THAT IS ALREADY THERE. A floating pop-up landed on the item tag
+      // pill (the line describing the item you were just handed) or, once moved, on the drag hint. The
+      // pill above the tray is the line the player already reads for «what am I holding» — the note
+      // takes it for a beat, in amber, and then the tag comes back.
+      G.swapNote = { text: ITEMS[spent].name + ' خلصت', t: 0, life: 1.8 };
       return k2;
     }
   }
@@ -1491,6 +1495,7 @@ function update(dt) {
 }
 
 function updateFx(dt) {
+  if (G.swapNote && G.swapNote.t < 99) G.swapNote.t += dt;
   if (G.banner) G.banner.t += dt;
   if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
   if (G.hurtT > 0) G.hurtT = Math.max(0, G.hurtT - dt);
@@ -2152,7 +2157,18 @@ function drawHUD(ctx) {
   });
   // hint — sits above the street band, clear of the item cards
   const hintOn = G.wave === 1 && G.throws < 2 && G.mode === 'play';
-  if (hintOn) {
+  const swap = (G.swapNote && G.swapNote.t < G.swapNote.life) ? G.swapNote : null;
+  if (swap) {
+    // the tray note outranks the hint: if the item you were holding just ran out, that is the more
+    // useful line, and it is the one that explains why the yellow card moved
+    ctx.font = FONT(12, '700');
+    const tw = ctx.measureText(swap.text).width, pw = Math.max(150, tw + 32);
+    ctx.globalAlpha = Math.min(1, (swap.life - swap.t) / .4);
+    ctx.fillStyle = 'rgba(18,10,24,.88)'; rr(ctx, W / 2 - pw / 2, 484, pw, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,212,94,.8)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, swap.text, W / 2, 500, 12, '#ffe9a0');
+    ctx.globalAlpha = 1;
+  } else if (hintOn) {
     ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, W / 2 - 98, 484, 196, 30, 15); ctx.fill();
     ctx.strokeStyle = 'rgba(255,212,94,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
     text(ctx, 'اسحب في اتجاه البلكونات وسيب', W / 2, 500, 12, '#fff6d0');
@@ -2161,7 +2177,7 @@ function drawHUD(ctx) {
   // nothing on screen said what any of them was for; the drag hint vanished after the first throw
   // and took the whole teaching surface with it. Amber means «do this now»; green means «this is
   // what you are holding». Shown for a beat when the item changes or a wave starts, then it goes.
-  if (!hintOn && G.tagT > 0 && G.mode === 'play') {
+  if (!hintOn && !swap && G.tagT > 0 && G.mode === 'play') {
     const tag = itemTag(ITEMS[G.sel]);
     ctx.font = FONT(12, '700');
     const tw = ctx.measureText(tag).width, pw = Math.max(150, tw + 32);
