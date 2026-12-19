@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r27 · 05:00";
+const BUILD = "r27 · 05:04";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1588,13 +1588,10 @@ function drawEnemy(ctx, e) {
   // hit flash overlay — it rides the same shove as the body, and the face keeps its own
   // channel: the wash is punched out around the head so the pain face stays legible
   if (e.flash > 0) {
-    const rd = e.recoilDir || 1, rc = e.recoil || 0, fc = FACE[e.type];
+    // the shove is already on the canvas stack (drawEnemy applied it above), so the wash
+    // is drawn in sprite space: applying it twice would slide the blob off the body
+    const fc = FACE[e.type];
     ctx.save();
-    if (rc > 0) {
-      ctx.translate(e.x + rd * rc * 13 * e.s, e.y - rc * 4 * e.s);
-      ctx.rotate(rd * rc * .18);
-      ctx.translate(-e.x, -e.y);
-    }
     ctx.globalAlpha = Math.min(.50, e.flash * 2.8);
     ctx.fillStyle = '#fff3d0';
     ctx.beginPath();
