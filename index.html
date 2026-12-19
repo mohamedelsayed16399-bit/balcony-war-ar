@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r31 · 05:22";
+const BUILD = "r32 · 05:24";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1456,7 +1456,7 @@ function render() {
   }
 
   // player + aiming
-  if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, G.mode === 'play' ? G.sel : null);
+  if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, (G.mode === 'play' && G.ammo[G.sel] > 0) ? G.sel : null);   // an empty hand for an empty counter
   drawCracks(ctx);
   Art.yourRail(ctx);
   // «أنت» tag so the player never confuses himself with a neighbour
