@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r20 · 04:25";
+const BUILD = "r21 · 04:32";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1227,7 +1227,7 @@ function render() {
   Art.leftDecor(ctx);
 
   // aim lock ring on the enemy the throw will hit
-  const lockId = (G.aiming && G.aiming.snap) || (G.lastArc && G.lastArc.t < .5 && G.lastArc.snap);
+  const lockId = (G.aiming && G.aiming.snap) || (G.lastArc && G.lastArc.t < .18 && G.lastArc.snap);
   if (lockId) {
     const e = G.enemies.find(en => en.id === lockId && en.alive);
     if (e) {
@@ -1295,7 +1295,7 @@ function render() {
     text(ctx, 'أنت', Art.YOU.x, py, 9.5, '#bff5cd', 'center', '700', false);
   }
   // one-off hint arrow toward the nearest neighbour at the start of every wave
-  if (G.arrowT > 0 && G.mode === 'play' && !G.aiming) {
+  if (G.arrowT > 0 && G.mode === 'play' && !G.aiming && G.throws === 0) {
     let near = null, nd = 1e9;
     for (const e of G.enemies) {
       if (!e.alive) continue;
@@ -1483,7 +1483,7 @@ function drawEnemy(ctx, e) {
   text(ctx, e.short, e.x, by - 9, 9.5, '#ffe9c0', 'center', '700');
   ctx.globalAlpha = 1;
   // windup telegraph
-  if (e.wind > 0) {
+  if (e.wind > 0 && e.flash <= 0) {
     ctx.strokeStyle = 'rgba(255,90,70,' + (.35 + .5 * Math.abs(Math.sin(t * 18))) + ')';
     ctx.lineWidth = 2.5;
     circle(ctx, e.x, e.y - 52 * e.s, 30 * e.s + 6); ctx.stroke();
@@ -1598,7 +1598,8 @@ function drawHUD(ctx) {
   }
   // enemies left
   const left = G.enemies.filter(e => e.alive).length;
-  text(ctx, 'فاضل ' + left, W - 34, 38, 10.5, '#ffb3a0', 'right');
+  const leftStr = left === 0 ? 'خلصوا' : left === 1 ? 'فاضل عدو واحد' : left === 2 ? 'فاضل عدوان' : 'فاضل ' + left + ' أعداء';
+  text(ctx, leftStr, W - 34, 38, 10.5, '#ffb3a0', 'right');
 
   // item selector
   const bw = 74, bh = 58, gap = 6;
@@ -1628,7 +1629,7 @@ function drawHUD(ctx) {
   if (G.wave === 1 && G.throws < 2 && G.mode === 'play') {
     ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, W / 2 - 98, 484, 196, 30, 15); ctx.fill();
     ctx.strokeStyle = 'rgba(255,212,94,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
-    text(ctx, 'اسحب في اتجاه الجيران وسيب', W / 2, 500, 12, '#fff6d0');
+    text(ctx, 'اسحب في اتجاه البلكونات وسيب', W / 2, 500, 12, '#fff6d0');
   }
 }
 
@@ -1650,9 +1651,9 @@ function drawTutorial(ctx) {
   circle(ctx, hx, hy, 12); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#2a1a16'; circle(ctx, hx, hy, 4.5); ctx.fill();
   // label on a pill
-  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 150, oy - 86, 200, 26, 13); ctx.fill();
+  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 108, oy - 86, 116, 26, 13); ctx.fill();
   ctx.strokeStyle = 'rgba(255,212,94,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-  text(ctx, 'اسحب من هنا لِحد الجيران وسيب', ox - 50, oy - 73, 12, '#fff6d0');
+  text(ctx, 'اسحب من هنا وسيب', ox - 50, oy - 73, 12, '#fff6d0');
   ctx.restore();
   ctx.globalAlpha = 1;
 }
