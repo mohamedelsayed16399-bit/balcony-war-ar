@@ -773,7 +773,7 @@ function resetRun(kind, wave) {
   G.maxHp = 120 + (G.up.hp || 0) * 22;
   G.hp = G.maxHp;
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = [];
-  G.damage = 0; G.hitStop = 0; G.hpPulse = 0;
+  G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.flyers = [];
   G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
   startWave(G.wave);
 }
@@ -905,6 +905,7 @@ function hitEnemy(e, p) {
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
   if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
   G.hits++;
+  popText(e.x + rand(9, -9), e.y - 66 * e.s, String(Math.round(dmg)), crit ? '#ffd45e' : '#fff8e6', crit ? 19 : 14);
   if (G.t - G.lastHit < 2.6) G.combo++; else G.combo = 1;
   G.lastHit = G.t;
   if (G.combo === 3 || G.combo === 5 || G.combo === 8) popText(e.x, e.y - 140, 'تمام! ×' + G.combo, '#8fe0a0', 17);
@@ -915,6 +916,8 @@ function hitEnemy(e, p) {
   if (e.hp <= 0 && e.alive) {
     e.alive = false; e.koT = 0;
     G.score += 40 + G.wave * 6;
+    G.coins += 2;
+    for (let i = 0; i < 3; i++) G.flyers.push({ x: e.x + rand(10, -10), y: e.y - 50, t: -i * .12 });
     popText(e.x, e.y - 108, 'راح فيها!', '#ffd45e', 20);
     AudioKit.sfx('ko');
     burst(e.x, e.y - 40, '#ffd45e', 14, 210, 3);
@@ -1022,6 +1025,10 @@ function update(dt) {
 function updateFx(dt) {
   if (G.banner) G.banner.t += dt;
   if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
+  if (G.flyers && G.flyers.length) {
+    for (const f of G.flyers) f.t += dt * 1.7;
+    G.flyers = G.flyers.filter(f => f.t < 1);
+  }
   for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 6);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.hitFlash > 0) G.hitFlash -= dt;
@@ -1096,6 +1103,7 @@ function render() {
     ctx.beginPath(); ctx.moveTo(0, gy + 24 * View.dpr); ctx.lineTo(View.cv.width, gy + 24 * View.dpr); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   const sh = G.shake;
   if (sh > 0) ctx.translate(rand(sh, -sh) * .5, rand(sh, -sh) * .5);
 
@@ -1127,6 +1135,15 @@ function render() {
   Art.yourRail(ctx);
   if (G.aiming && G.mode === 'play') drawAimArc(ctx);
 
+  // coins flying to the counter
+  for (const f of (G.flyers || [])) {
+    const k = f.t;
+    const x = lerp(f.x, W - 30, k), y = lerp(f.y, 24, k) - Math.sin(k * Math.PI) * 46;
+    ctx.globalAlpha = k > .85 ? (1 - k) / .15 : 1;
+    ctx.fillStyle = '#ffd45e'; circle(ctx, x, y, 5.5); ctx.fill();
+    ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   // floating texts
   for (const t of G.texts) {
     ctx.globalAlpha = Math.max(0, 1 - Math.pow(t.t / t.life, 2));
@@ -1310,6 +1327,12 @@ function drawHUD(ctx) {
   ctx.fillStyle = '#ffd45e'; circle(ctx, W - 30, 24, 8); ctx.fill();
   ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1.4; ctx.stroke();
   text(ctx, String(G.coins), W - 46, 24, 12, '#fff', 'right');
+  // streak chip
+  if (G.combo >= 3) {
+    const chipW = 46;
+    ctx.fillStyle = 'rgba(87,201,106,.92)'; rr(ctx, W / 2 - chipW / 2, 60, chipW, 21, 9); ctx.fill();
+    text(ctx, 'سلسلة ×' + G.combo, W / 2, 71, 11, '#0f2a17');
+  }
   // enemies left
   const left = G.enemies.filter(e => e.alive).length;
   text(ctx, 'فاضل ' + left, W - 20, 44, 10, '#ffb3a0', 'right');
