@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r19 · 04:15";
+const BUILD = "r20 · 04:20";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -444,19 +444,39 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
     ctx.fillStyle = COL.leaf;
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; ell(ctx, Math.cos(a) * 4, Math.sin(a) * 4 - 7, 4, 2, a); ctx.fill(); }
   } else if (type === 'slipper') {
-    // profile: long flat even sole (rounded toe) + broad strap band over the front third
+    // top view: footprint sole + Y strap. A Y is the only shape that reads "flip-flop"
+    // at 26px, so the view (not the strap thickness) is what carries the icon.
     ctx.save();
-    ctx.fillStyle = '#c9803f';
-    rr(ctx, -13, 1.6, 26, 8.2, 3.8); ctx.fill();
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.stroke();
-    ctx.fillStyle = '#5b3320';
-    rr(ctx, -12.9, 7.1, 25.8, 2.7, 1.3); ctx.fill();
-    // broad strap arching over the front third: attached at both ends, open gap underneath
+    ctx.scale(1, .94);
+    const sole = () => {
+      ctx.beginPath();
+      ctx.moveTo(.6, -13.4);
+      ctx.bezierCurveTo(7.0, -13.4, 9.8, -9.0, 9.4, -3.6);
+      ctx.bezierCurveTo(9.0, 1.0, 7.2, 4.6, 6.9, 8.8);
+      ctx.bezierCurveTo(6.6, 12.6, 3.4, 13.8, 0, 13.6);
+      ctx.bezierCurveTo(-3.6, 13.8, -7.0, 12.8, -7.3, 8.8);
+      ctx.bezierCurveTo(-7.6, 4.4, -9.4, 1.0, -9.4, -3.6);
+      ctx.bezierCurveTo(-9.4, -9.4, -6.0, -13.4, .6, -13.4);
+      ctx.closePath();
+    };
+    // outsole edge (darker) peeking out on the left, then the sole top
+    sole(); ctx.fillStyle = '#a5622c'; ctx.fill();
+    ctx.save(); ctx.translate(-.9, .5); sole(); ctx.fillStyle = '#c9803f'; ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.stroke(); ctx.restore();
+    // inner sole: lighter, inset
+    ctx.save(); ctx.scale(.80, .88); sole(); ctx.fillStyle = '#dda06a'; ctx.fill(); ctx.restore();
+    // Y strap: post at the front third, two bands running back to the sides
     ctx.lineCap = 'round';
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 4.6;
-    ctx.beginPath(); ctx.moveTo(-1.2, 2.4); ctx.quadraticCurveTo(5.2, -6.6, 11, 2.4); ctx.stroke();
-    ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(-1.2, 2.4); ctx.quadraticCurveTo(5.2, -6.6, 11, 2.4); ctx.stroke();
+    const post = { x: 0, y: -4.4 };
+    for (const ex of [-7.4, 7.4]) {
+      const band = () => { ctx.beginPath(); ctx.moveTo(post.x, post.y); ctx.quadraticCurveTo(ex * .55, post.y + 4.2, ex, 3.0); };
+      ctx.strokeStyle = COL.ink; ctx.lineWidth = 5.0; band(); ctx.stroke();
+      ctx.strokeStyle = '#fff0cf'; ctx.lineWidth = 2.9; band(); ctx.stroke();
+    }
+    // toe post on top of the bands
+    ctx.fillStyle = '#fff0cf'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.7;
+    circle(ctx, post.x, post.y, 3.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; circle(ctx, post.x - .9, post.y - 1, 1.2); ctx.fill();
     ctx.restore();
   } else if (type === 'water') {
     ctx.fillStyle = COL.water;
@@ -832,7 +852,7 @@ const G = {
   enemies: [], shots: [], parts: [], texts: [], shake: 0, flash: 0,
   sel: 'tomato', ammo: {}, cd: {}, up: { power: 0, ammo: 0, hp: 0, crit: 0 },
   hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null,
-  hitFlash: 0, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0
+  hitFlash: 0, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0, sparks: []
 };
 
 function resetRun(kind, wave) {
@@ -841,7 +861,7 @@ function resetRun(kind, wave) {
   G.up = Store.data.up || { power: 0, ammo: 0, hp: 0, crit: 0 };
   G.maxHp = 120 + (G.up.hp || 0) * 22;
   G.hp = G.maxHp;
-  G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = [];
+  G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = []; G.sparks = [];
   G.damage = 0; G.hitStop = 0; G.hpPulse = 0; G.flyers = [];
   G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
   startWave(G.wave);
@@ -860,7 +880,7 @@ function menuCast() {
 function startWave(n) {
   G.wave = n;
   G.enemies = [];
-  G.shots = []; G.parts = [];
+  G.shots = []; G.parts = []; G.sparks = [];
   G.waveTime = 0; G.over = false;
   const def = waveDef(n, G.modeKind);
   const scale = waveHpScale(n);
@@ -970,8 +990,13 @@ function hitEnemy(e, p) {
   let dmg = p.dmg * (crit ? 2 : 1);
   e.hp -= dmg; e.flash = .18; e.hitT = .18;
   e.recoil = 1; e.recoilDir = p.vx > 0 ? 1 : -1;
-  G.hitStop = Math.max(G.hitStop, crit ? .075 : .04);
-  G.shake = Math.max(G.shake, crit ? 10 : 5.5);
+  // the freeze scales with the blow: heavier item, or a crit, holds the frame longer
+  G.hitStop = Math.max(G.hitStop, clamp(.035 + dmg * .0016, .045, .11));
+  G.shake = Math.max(G.shake, crit ? 11 : 6.5);
+  // impact spark: bright ring + spokes at the contact point, sized by the damage
+  G.sparks.push({ x: p.x, y: p.y, t: 0, life: .16 + Math.min(.10, dmg * .0018), size: 9 + Math.min(12, dmg * .30), col: crit ? '#fff3c4' : '#fffaf0', ring: crit ? 4.4 : 3.4 });
+  // debug: hold the exact impact frame so it can be photographed from the live page
+  if (window.__POH) G.hitStop = 1e3;
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
   if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
   G.hits++;
@@ -1002,6 +1027,7 @@ function hurtPlayer(p) {
   G.hp -= dmg; G.shake = Math.max(G.shake, 8); G.hitFlash = .25;
   G.hitStop = Math.max(G.hitStop, .05); G.damage = Math.min(3, G.damage + (dmg > 8 ? 1 : 0.5)); G.hpPulse = 1;
   burst(p.x, p.y, '#ffb3a0', 10, 160, 3);
+  G.sparks.push({ x: p.x, y: p.y, t: 0, life: .18, size: 10, col: '#ffb3a0', ring: 3.4 });
   popText(Art.YOU.x - 30, Art.YOU.y - 96, '-' + dmg, '#ff6b52', 16);
   const dead = G.hp <= 0 && !G.over;
   if (dead) { G.hp = 0; G.over = true; G.mode = 'lose'; }
@@ -1117,6 +1143,8 @@ function updateFx(dt) {
   if (G.hitFlash > 0) G.hitFlash -= dt;
   for (const p of G.parts) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .99; }
   G.parts = G.parts.filter(p => p.t < p.life);
+  for (const s of G.sparks) s.t += dt;
+  G.sparks = G.sparks.filter(s => s.t < s.life);
   for (const t of G.texts) { t.t += dt; t.y -= 26 * dt; }
   G.texts = G.texts.filter(t => t.t < t.life);
 }
@@ -1228,6 +1256,28 @@ function render() {
     ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
     ctx.fillStyle = p.color;
     circle(ctx, p.x, p.y, p.r); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // impact sparks: white-hot ring + spokes, drawn over the target so the hit is unmissable
+  for (const s of G.sparks) {
+    const k = clamp(s.t / s.life, 0, 1), a = 1 - k;
+    const rad = s.size * (.55 + k * 1.5);
+    ctx.save();
+    ctx.globalAlpha = a * .95;
+    ctx.strokeStyle = s.col; ctx.lineWidth = s.ring * (1 - k * .55);
+    circle(ctx, s.x, s.y, rad); ctx.stroke();
+    ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2.6 * (1 - k * .5);
+    for (let i = 0; i < 8; i++) {
+      const an = i / 8 * TAU + .39;
+      ctx.beginPath();
+      ctx.moveTo(s.x + Math.cos(an) * (rad + 2), s.y + Math.sin(an) * (rad + 2));
+      ctx.lineTo(s.x + Math.cos(an) * (rad + 6 + s.size * .5), s.y + Math.sin(an) * (rad + 6 + s.size * .5));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = a * .85; ctx.fillStyle = '#fff';
+    circle(ctx, s.x, s.y, Math.max(0, s.size * .30 * (1 - k))); ctx.fill();
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 
@@ -1366,7 +1416,7 @@ function drawEnemy(ctx, e) {
   }
   const windup = e.wind > 0 ? 1 : 0;
   const rec = e.recoil || 0;
-  if (rec > 0) { ctx.save(); ctx.translate((e.recoilDir || 1) * rec * 7 * e.s, 0); ctx.rotate((e.recoilDir || 1) * rec * .12); }
+  if (rec > 0) { ctx.save(); ctx.translate((e.recoilDir || 1) * rec * 13 * e.s, -rec * 4 * e.s); ctx.rotate((e.recoilDir || 1) * rec * .18); }
   const st = e.stun > 0 ? 'stun' : (windup ? 'throw' : 'idle');
   ctx.save();
   if (e.flash > 0) { ctx.globalAlpha = 1; }
@@ -1384,7 +1434,7 @@ function drawEnemy(ctx, e) {
   }
   // hit flash overlay
   if (e.flash > 0) {
-    ctx.globalAlpha = Math.min(.30, e.flash * 1.6);
+    ctx.globalAlpha = Math.min(.44, e.flash * 2.2);
     ctx.fillStyle = '#ffd9a0';
     ell(ctx, e.x, e.y - 52 * e.s, 22 * e.s, 44 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
