@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r56 · 10:28";
+const BUILD = "r57 · 10:32";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2269,21 +2269,30 @@ function drawMenu(ctx) {
 
 function drawWaveClear(ctx) {
   dim(ctx, .62);
-  text(ctx, 'خلصت الموجة ' + G.wave + '!', W / 2, 190, 26, '#ffd45e');
+  // THE SAME CARD AS THE OTHER TWO SCREENS. This one had nothing holding it together: the title, the
+  // reward, the stats, the button and the «tap anywhere» line were five things laid on the street
+  // over the balconies you just cleared. Lose and upgrade got cards in r54/r55/r56; this is the
+  // screen a player sees after every single wave, so it is the one that most needed one.
+  const wc = { x: W / 2 - 148, y: 160, w: 296, h: 254 };
+  G.waveCard = wc;
+  ctx.fillStyle = 'rgba(16,9,22,.90)';
+  rr(ctx, wc.x, wc.y, wc.w, wc.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,120,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, 'خلصت الموجة ' + G.wave + '!', W / 2, 196, 26, '#ffd45e');
   // THE NUMBER THE PLAYER IS PAID IS THE NUMBER THE PLAYER READS. This line used to recompute the
   // reward from its own copy of the formula, and when the reward changed in r37 this copy did not:
   // wave 1 said «كسبت 35» and paid 45, wave 4 said 65 and paid 90. A second copy of a formula is a
   // second chance to be wrong. Read the field that was actually added to the wallet.
   const r = G.waveReport[G.waveReport.length - 1];
-  text(ctx, 'كسبت ' + (r ? r.coins : 0) + ' عملة', W / 2, 226, 15, '#fff');
-  if (r) text(ctx, `رميات: ${r.throws} · إصابات: ${r.hits} · وقت: ${r.time}ث`, W / 2, 252, 11, '#c9e8ff');
+  text(ctx, 'كسبت ' + (r ? r.coins : 0) + ' عملة', W / 2, 232, 15, '#fff');
+  if (r) text(ctx, `رميات: ${r.throws} · إصابات: ${r.hits} · وقت: ${r.time}ث`, W / 2, 258, 11, '#c9e8ff');
   G.buttons = [];
   const y = 330;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 24, 192, 48, 14); ctx.fill();
   ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
   text(ctx, 'كمّل للموجة ' + (G.wave + 1), W / 2, y, 18, '#12351d');
   G.buttons.push({ id: 'next', x: W / 2 - 96, y: y - 24, w: 192, h: 48 });
-  text(ctx, 'اضغط في أي مكان للترقيات', W / 2, 400, 11, '#c9a97a');
+  text(ctx, 'اضغط في أي مكان للترقيات', W / 2, 382, 11.5, '#e0c49a');
 }
 
 function drawUpgrade(ctx) {
