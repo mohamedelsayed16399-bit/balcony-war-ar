@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r105 · 20:09 · c30164a4";
+const BUILD = "r106 · 20:14 · 468503f9";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -471,10 +471,10 @@ Art.shopKid = (ctx, x, y, s, t, st) => {
   ctx.beginPath(); ctx.moveTo(-11, -50); ctx.quadraticCurveTo(-14, -32, -10, -24);
   ctx.lineTo(10, -24); ctx.quadraticCurveTo(14, -32, 11, -50);
   ctx.quadraticCurveTo(0, -55, -11, -50); ctx.closePath();
-  ctx.fillStyle = '#e2412f'; ctx.fill(); inkStroke(ctx, 2.8);
-  ctx.fillStyle = '#b62f20'; rr(ctx, -8, -26, 16, 4, 2); ctx.fill();
+  ctx.fillStyle = '#b8291a'; ctx.fill(); inkStroke(ctx, 2.8);
+  ctx.fillStyle = '#8a1d12'; rr(ctx, -8, -26, 16, 4, 2); ctx.fill();
   // hood behind neck
-  ctx.fillStyle = '#c8372a'; ell(ctx, 0, -50, 10, 5); ctx.fill(); inkStroke(ctx, 2.2);
+  ctx.fillStyle = '#9c2115'; ell(ctx, 0, -50, 10, 5); ctx.fill(); inkStroke(ctx, 2.2);
   const armUp = st === 'throw' ? -1 : 0;
   limb(ctx, -11, -46, -20, -32, 5.5, '#e2412f');
   limb(ctx, 11, -46, 21, -34 + armUp * 24, 5.5, '#e2412f');
@@ -605,8 +605,8 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   const e1x = shx + ux * ca - uy * hh, e1y = shy + uy * ca + ux * hh;
   const e2x = shx + ux * ca + uy * hh, e2y = shy + uy * ca - ux * hh;
   const ex = Math.min(e1x, e2x), ey = (e1x <= e2x ? e1y : e2y);
-  limb(ctx, shx, shy, ex, ey, 11 * s, '#1f6b4a');   // sleeve = upper arm
-  ctx.fillStyle = '#1f6b4a'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  limb(ctx, shx, shy, ex, ey, 11 * s, '#15503a');   // sleeve = upper arm
+  ctx.fillStyle = '#15503a'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
   circle(ctx, ex, ey, 5.6 * s); ctx.fill(); ctx.stroke();  // the elbow itself, so the bend reads
   limb(ctx, ex, ey, hx, hy, 8 * s, COL.skin2);      // forearm
   if (typeof window !== 'undefined') window.__ARM = { shx, shy, ex, ey, hx, hy, L1, L2, d0, rel };
@@ -635,7 +635,7 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   ctx.moveTo(-23, -18); ctx.quadraticCurveTo(-26, -40, -17, -56);
   ctx.lineTo(17, -56); ctx.quadraticCurveTo(26, -40, 23, -18);
   ctx.quadraticCurveTo(0, -12, -23, -18); ctx.closePath();
-  ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
+  ctx.fillStyle = '#15503a'; ctx.fill(); inkStroke(ctx, 3);
   // shirt shading + seam
   ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -20, -52, 9, 44, 4); ctx.fill();
   ctx.strokeStyle = 'rgba(10,50,35,.55)'; ctx.lineWidth = 1.6;
@@ -688,7 +688,7 @@ Art.throwerLean = (ctx, x, y, s, t) => {
   ctx.moveTo(-20, 4); ctx.quadraticCurveTo(-24, -34, -16, -48);
   ctx.lineTo(16, -48); ctx.quadraticCurveTo(24, -34, 20, 4);
   ctx.quadraticCurveTo(0, 12, -20, 4); ctx.closePath();
-  ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
+  ctx.fillStyle = '#15503a'; ctx.fill(); inkStroke(ctx, 3);
   ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -17, -44, 8, 40, 4); ctx.fill();
   ctx.fillStyle = '#2a8a60'; ell(ctx, 0, -46, 11, 5); ctx.fill();
   // neck + head (back of head, hair)
@@ -2051,7 +2051,9 @@ function render() {
   if (G.banner && G.banner.t < G.banner.life) drawBanner(ctx);
   // vignette for depth
   const vg = ctx.createRadialGradient(W / 2, H * .45, H * .28, W / 2, H * .45, H * .78);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,6,24,.42)');
+  // .42 lifted the blacks across the whole lower half and pushed the two fighters and the wall behind them into
+  // one narrow band of brightness. The vignette is depth, not atmosphere: it earns .24 at the very corners.
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,6,24,.24)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
