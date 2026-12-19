@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r88 · 15:05";
+const BUILD = "r89 · 15:09";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2576,12 +2576,15 @@ function drawUpgrade(ctx) {
     // neutral digits and «%», and the bidi reordering put «+7%» on the right of «+0%» — the reader
     // met what they would have before what they have. Placing each piece at its own x makes the
     // order a coordinate, not a hope about the shaper. Right = now, left = after, in gold.
+    // EACH NUMBER SAYS WHAT IT IS. Two bare numbers on one line — «+0%» and «بعدها +19%» — read as two
+    // changes rather than «what you have» and «what you would have», and the reader has to guess which
+    // is which. The current value now carries its own word, so the line reads «عندك +0% بعدها +19%».
     const nowStr = u.now(), nextStr = maxed ? null : u.next();
     const rightX = x + w - 12;
-    text(ctx, nowStr, rightX, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.32)', 'right');
+    text(ctx, 'عندك ' + nowStr, rightX, y + 50, 10.5, lvl ? '#8fe0a0' : 'rgba(255,255,255,.5)', 'right');
     if (nextStr) {
       ctx.font = FONT(10.5, '700');
-      const nowW = ctx.measureText(nowStr).width;
+      const nowW = ctx.measureText('عندك ' + nowStr).width;
       text(ctx, 'بعدها ' + nextStr, rightX - nowW - 9, y + 50, 10.5, '#ffd45e', 'right');
     }
     text(ctx, maxed ? 'خلص' : price + ' عملة', x + 16, y + 50, 11, maxed ? '#8fe0a0' : can ? '#ffd45e' : '#a08070', 'left');
