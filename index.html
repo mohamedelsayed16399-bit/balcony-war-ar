@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r110 · 20:41 · a260493f";
+const BUILD = "r111 · 20:47 · 50cca927";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1261,15 +1261,6 @@ Art.buildBackground = (scale) => {
   const glow = x.createRadialGradient(W - 30, 90, 8, W - 30, 90, 190);
   glow.addColorStop(0, 'rgba(255,198,132,.22)'); glow.addColorStop(1, 'rgba(255,198,132,0)');
   x.fillStyle = glow; x.fillRect(0, 0, W, H);
-  // DENSITY FALLS OFF AWAY FROM THE FIGHT. Detail spread evenly edge to edge flattens a frame: the eye has no
-  // reason to settle anywhere. This pulls the two fighters' zone forward by pulling the outer frame back — a soft
-  // neutral veil over the corners and the top, nothing at all where the play is. It is a veil, not a wash: it
-  // only reaches the outer 35% of the radius.
-  const focus = x.createRadialGradient(196, 300, 120, 196, 300, 430);
-  focus.addColorStop(0, 'rgba(40,26,34,0)');
-  focus.addColorStop(.62, 'rgba(40,26,34,.10)');
-  focus.addColorStop(1, 'rgba(36,22,32,.30)');
-  x.fillStyle = focus; x.fillRect(0, 0, W, H);
   return c;
 };
 
