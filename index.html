@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r75 · 13:35";
+const BUILD = "r76 · 13:43";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1560,18 +1560,18 @@ function updateFx(dt) {
 // ---------------- upgrades ----------------
 const pc = v => Math.round(v * 1000) / 10;
 const UPGRADES = [
-  { key: 'power', name: 'قوة الرمية', short: 'قوة', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
+  { key: 'power', name: 'سرعة الرمية', short: 'سرعة', desc: isoNum('+' + pc(UP_GAIN.power) + '%') + ' سرعة في كل مستوى', max: 6, cost: l => 40 + l * 35,
     now: () => isoNum('+' + Math.round((playerSpeedMul() - 1) * 100) + '%'),
     next: () => isoNum('+' + Math.round((playerSpeedMul((G.up.power || 0) + 1) - 1) * 100) + '%') },
   // ammo is rounded per item when the wave starts, so the honest total is the rounded one, not
   // level*18: at level 1 the real gain is 19% and a card that printed 18 would be the r44 bug again.
-  { key: 'ammo', name: 'مخزون أكبر', short: 'مخزون', desc: isoNum('+' + pc(UP_GAIN.ammo) + '%') + ' ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
+  { key: 'ammo', name: 'ذخيرة أكبر', short: 'ذخيرة', desc: isoNum('+' + pc(UP_GAIN.ammo) + '%') + ' ذخيرة لكل موجة', max: 5, cost: l => 45 + l * 40,
     now: () => isoNum('+' + Math.round((totalAmmoAt(G.up.ammo || 0) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%'),
     next: () => isoNum('+' + Math.round((totalAmmoAt((G.up.ammo || 0) + 1) / ITEM_ORDER.reduce((a, k) => a + ITEMS[k].ammo, 0) - 1) * 100) + '%') },
   { key: 'hp', name: 'صحة البلكونة', short: 'صحة', desc: isoNum('+' + UP_GAIN.hp) + ' صحة في كل مستوى', max: 5, cost: l => 50 + l * 45,
     now: () => isoNum('+' + hpBonusAt(G.up.hp || 0)) + ' صحة',
     next: () => isoNum('+' + hpBonusAt((G.up.hp || 0) + 1)) + ' صحة' },
-  { key: 'crit', name: 'عين صايبة', short: 'عين', desc: isoNum('+' + pc(UP_GAIN.crit) + '%') + ' ضربة قاضية', max: 4, cost: l => 55 + l * 50,
+  { key: 'crit', name: 'ضربة قاضية', short: 'قاضية', desc: isoNum('+' + pc(UP_GAIN.crit) + '%') + ' ضربة قاضية', max: 4, cost: l => 55 + l * 50,
     now: () => isoNum('+' + Math.round(critChance() * 100) + '%'),
     next: () => isoNum('+' + Math.round(critChance((G.up.crit || 0) + 1) * 100) + '%') }
 ];
