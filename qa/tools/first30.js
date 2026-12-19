@@ -23,13 +23,13 @@ const HUMAN = process.env.HUMAN === '1';
     const out = await cdp.evaluate(`(() => {
       Store.data.up = { power: 0, ammo: 0, hp: 0, crit: 0 };
       const HUMAN = ${HUMAN ? 'true' : 'false'};
-      if (HUMAN) { BOT.errorAngle = .075; BOT.errorSpeed = .09; }
+      if (HUMAN) { BOT.errorAngle = .075; BOT.errorSpeed = .09; }   // rad — errorAngle بتتزاد على atan2؛ errorSpeed وحدة سرعة مش زاوية
       __BW.start(1, 'camp');
       const STEP = 1 / 60, R = { enemy: null, hit: null, hurt: null, kill: null, upgrade: null, frames: 0, idle: 0, dead: 0, enSum: 0 };
       const hp0 = G.hp; let alive0 = 0;
       for (let f = 0; f < 1800 && G.mode !== 'lose'; f++) {
         const t = f / 60;
-        const onScreen = G.enemies.some(e => e.alive && e.x > -20 && e.x < 380 && e.y > 60 && e.y < 660);
+        const onScreen = G.enemies.some(e => e.alive && e.x > -20 && e.x < 380 && e.y > 60 && e.y < 660);   // px — العالم W=360, H=640؛ y<660 = 20px تحت الأرض، x بهامش 20px
         const alive = G.enemies.filter(e => e.alive).length;
         if (R.enemy === null && onScreen) R.enemy = +t.toFixed(2);
         if (R.hit === null && G.hits > 0) R.hit = +t.toFixed(2);
