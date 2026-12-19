@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r22 · 04:35";
+const BUILD = "r23 · 04:46";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -435,6 +435,41 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
 };
 
 // ---------- items ----------
+// menu cast: you, leaning out of your own window with one arm cocked back and a tomato in it
+Art.throwerLean = (ctx, x, y, s, t) => {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(-.13);
+  const br = Math.sin(t * 2.4) * 1.4;
+  // torso, back view, green shirt
+  ctx.beginPath();
+  ctx.moveTo(-20, 4); ctx.quadraticCurveTo(-24, -34, -16, -48);
+  ctx.lineTo(16, -48); ctx.quadraticCurveTo(24, -34, 20, 4);
+  ctx.quadraticCurveTo(0, 12, -20, 4); ctx.closePath();
+  ctx.fillStyle = '#1f6b4a'; ctx.fill(); inkStroke(ctx, 3);
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, -17, -44, 8, 40, 4); ctx.fill();
+  ctx.fillStyle = '#2a8a60'; ell(ctx, 0, -46, 11, 5); ctx.fill();
+  // neck + head (back of head, hair)
+  ctx.fillStyle = COL.skin3; rr(ctx, -5, -58 + br * .2, 10, 12, 4); ctx.fill();
+  ctx.fillStyle = COL.skin2; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.8;
+  ell(ctx, 0, -74 + br * .2, 15, 16); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2a1a16';
+  ctx.beginPath(); ctx.arc(0, -74 + br * .2, 15.4, Math.PI * 1.06, Math.PI * 1.94); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,40,.8)'; ctx.lineWidth = 1.3;
+  for (const [x0, x1] of [[-7, -9], [0, 1], [7, 9]]) {
+    ctx.beginPath(); ctx.moveTo(x0, -85); ctx.quadraticCurveTo(x1, -79, x1, -72); ctx.stroke();
+  }
+  // cocked arm: shoulder -> elbow up and back -> fist holding the tomato
+  limb(ctx, 14, -44, 27, -57, 9, '#1f6b4a');
+  limb(ctx, 27, -57, 21, -73, 7, COL.skin2);
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+  circle(ctx, 21, -73, 4.4); ctx.fill(); ctx.stroke();
+  Art.item(ctx, 'tomato', 21, -82, .82, .35);
+  // left hand gripping the sill
+  limb(ctx, -14, -44, -23, -29, 7.5, '#1f6b4a');
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8;
+  circle(ctx, -24, -27, 4.2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+};
+
 Art.item = (ctx, type, x, y, s, rot = 0) => {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(rot);
   ctx.lineWidth = 2; ctx.strokeStyle = COL.ink;
@@ -537,7 +572,7 @@ Art.sky = (ctx, t) => {
   g.addColorStop(0, '#1b1233'); g.addColorStop(.4, '#5b2f5e'); g.addColorStop(.72, '#b8565e'); g.addColorStop(1, '#f2a866');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, 480);
   // stars
-  const stars = [[22, 40], [58, 24], [96, 52], [140, 30], [188, 44], [236, 26], [300, 38], [330, 62], [170, 70], [40, 78], [262, 74], [124, 88], [214, 96]];
+  const stars = [[22, 40], [58, 24], [96, 52], [140, 30], [188, 44], [236, 26], [300, 38], [330, 62], [170, 70], [40, 78], [262, 74], [124, 88], [214, 96], [160, 52], [192, 84], [172, 120], [199, 132]];
   stars.forEach((p, i) => { ctx.globalAlpha = .3 + .6 * Math.abs(Math.sin(t * 1.3 + i)); ctx.fillStyle = '#fff6d6'; circle(ctx, p[0], p[1], i % 3 === 0 ? 1.6 : 1); ctx.fill(); });
   ctx.globalAlpha = 1;
   // moon
@@ -548,6 +583,14 @@ Art.sky = (ctx, t) => {
 
 // distant city seen through the alley
 Art.alleyBack = (ctx) => {
+  // the walls facing into the gap throw shade onto it: without this the sky above the far roof
+  // ends on a hard vertical line and reads as a purple panel wedged between two cards
+  const lsh = ctx.createLinearGradient(146, 0, 164, 0);
+  lsh.addColorStop(0, 'rgba(8,4,16,.44)'); lsh.addColorStop(1, 'rgba(8,4,16,0)');
+  ctx.fillStyle = lsh; ctx.fillRect(146, 0, 18, 152);
+  const rsh = ctx.createLinearGradient(190, 0, 208, 0);
+  rsh.addColorStop(0, 'rgba(8,4,16,0)'); rsh.addColorStop(1, 'rgba(8,4,16,.44)');
+  ctx.fillStyle = rsh; ctx.fillRect(190, 0, 18, 152);
   const ag = ctx.createLinearGradient(146, 0, 208, 0);
   ag.addColorStop(0, '#4b3627'); ag.addColorStop(.55, '#5f462f'); ag.addColorStop(1, '#402e21');
   ctx.fillStyle = ag; ctx.fillRect(146, 150, 62, 490);
@@ -1400,6 +1443,27 @@ function drawLaundry(ctx) {
     rr(ctx, x, yy, 14, 20, 3); ctx.fill();
     ctx.strokeStyle = 'rgba(30,14,20,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
   });
+  // a second line strung right across the gap: something crossing the alley is what makes it read as a space
+  // between two walls instead of a column of colour
+  const sway2 = Math.sin(G.t * 1.1 + 1.2) * 2.6;
+  ctx.strokeStyle = 'rgba(24,16,12,.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(147, 268); ctx.quadraticCurveTo(178, 278 + sway2, 208, 274); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,235,200,.20)'; ctx.lineWidth = .8;
+  ctx.beginPath(); ctx.moveTo(147, 267); ctx.quadraticCurveTo(178, 277 + sway2, 208, 273); ctx.stroke();
+  const gapItems = [[156, '#d8483a', 15, 19], [176, '#e8e2cf', 13, 17], [192, '#4a86c8', 14, 21]];
+  gapItems.forEach(([x, c, w, h], i) => {
+    const yy = 273 + sway2 * .55 + i * 1.5;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x, yy);
+    ctx.lineTo(x + w, yy + 1);
+    ctx.lineTo(x + w - 1.5, yy + h);
+    ctx.quadraticCurveTo(x + w / 2, yy + h + 2.5, x + 1, yy + h - 1);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(24,16,12,.45)'; ctx.lineWidth = 1; ctx.stroke();
+    // peg
+    ctx.fillStyle = '#c9a86b'; ctx.fillRect(x + w / 2 - 1.2, yy - 2.5, 2.4, 3.5);
+  });
 }
 
 function drawEnemy(ctx, e) {
@@ -1683,11 +1747,27 @@ function drawScreens(ctx) {
 function dim(ctx, a = .6) { ctx.fillStyle = `rgba(12,6,18,${a})`; ctx.fillRect(0, 0, W, H); }
 
 function drawMenu(ctx) {
-  text(ctx, typeof BUILD === 'string' ? BUILD : '', W - 14, H - 9, 8, 'rgba(255,233,192,.40)', 'right', '400', false);
+  text(ctx, typeof BUILD === 'string' ? BUILD : '', W - 14, H - 9, 8, 'rgba(255,233,192,.58)', 'right', '400', false);
   // soft vignette so the panel reads
   const vg = ctx.createLinearGradient(0, 300, 0, 640);
   vg.addColorStop(0, 'rgba(12,6,18,0)'); vg.addColorStop(.45, 'rgba(12,6,18,.55)'); vg.addColorStop(1, 'rgba(12,6,18,.95)');
   ctx.fillStyle = vg; ctx.fillRect(0, 300, W, 340);
+  // the fight, shown rather than described: you leaning out of your window, a tomato already in the air
+  ctx.save();
+  ctx.beginPath(); ctx.rect(225, 287, 44, 60); ctx.clip();   // he is inside the window opening
+  Art.throwerLean(ctx, 247, 350, .64, G.t);
+  ctx.restore();
+  // the sill in front of him: leaning out over it, not standing on the wall
+  ctx.fillStyle = '#a87c58'; rr(ctx, 222, 338, 52, 10, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,40,25,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(225, 348, 46, 4);
+  for (let i = 0; i < 3; i++) {
+    ctx.globalAlpha = .34 - i * .10;
+    ctx.fillStyle = '#e33b2e';
+    circle(ctx, 211 + i * 11, 255 + i * 4, 2.8 - i * .55); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  Art.item(ctx, 'tomato', 196, 250, .8, -.45);
   // title board
   ctx.save();
   ctx.translate(W / 2, 104);
@@ -1919,16 +1999,25 @@ function bindInput() {
 }
 
 // ---------------- main loop ----------------
-let lastT = 0, acc = 0;
+let lastT = 0, acc = 0, lastMenuDraw = 0;
 const STEP = 1 / 60;
+const MENU_DRAW_MS = 80;          // the menu is idle scenery: redrawing it at 60 Hz buys nothing
+// real frame rate, measured from unclamped rAF timestamps (never from the fixed step)
+const FPSM = { n: 0, t0: 0, fps: 0 };
 function frame(ts) {
   if (!lastT) lastT = ts;
   let dt = (ts - lastT) / 1000; lastT = ts;
+  if (FPSM.t0) { FPSM.n++; const el = ts - FPSM.t0; if (el >= 500) { FPSM.fps = Math.round(FPSM.n * 1000 / el); FPSM.n = 0; FPSM.t0 = ts; } } else { FPSM.t0 = ts; }
   if (dt > .25) dt = .25;
   if (G.hitStop > 0) { G.hitStop -= dt; render(); requestAnimationFrame(frame); return; }
   acc += dt;
   let guard = 0;
   while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
+  // menu: keep the idle animation ticking but draw at ~12 fps instead of every frame
+  if (G.mode === 'menu') {
+    if (ts - lastMenuDraw < MENU_DRAW_MS) { requestAnimationFrame(frame); return; }
+    lastMenuDraw = ts;
+  }
   render();
   requestAnimationFrame(frame);
 }
@@ -1943,6 +2032,16 @@ function boot() {
   requestAnimationFrame(frame);
 }
 window.addEventListener('load', boot);
+// build stamp: the console line and the menu footer both name the build every number is measured on
+window.__TEST = {
+  state: () => ({
+    build: typeof BUILD === 'string' ? BUILD : '?',
+    mode: G.mode, wave: G.wave, fps: FPSM.fps, hp: G.hp, maxHp: G.maxHp,
+    alive: G.enemies.filter(e => e.alive).length,
+    ammo: Object.assign({}, G.ammo), throws: G.throws, score: G.score
+  })
+};
+try { console.log('%c حرب البلكونات ', 'background:#e2412f;color:#fff;font-weight:700', BUILD); } catch (e) { }
 
 'use strict';
 // ================= حرب البلكونات — automated playtest bot =================
