@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r112 · 21:16 · 7ced2d55";
+const BUILD = "r113 · 23:18 · 1bad3932";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -232,6 +232,9 @@ function text(ctx, str, x, y, size, color = '#fff', align = 'center', weight = '
   if (stroke) { ctx.lineWidth = Math.max(2, size * .18); ctx.strokeStyle = 'rgba(30,14,20,.85)'; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y); }
   ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
+
+// seconds a first-time player gets before the first enemy throw of the first run
+const GRACE_T = 6;
 
 'use strict';
 // ================= حرب البلكونات — art (all drawn in code) =================
@@ -1351,6 +1354,11 @@ const G = {
 };
 
 function resetRun(kind, wave) {
+  // A FIRST-TIME PLAYER GETS SIX SECONDS BEFORE ANYTHING IS THROWN AT THEM. Measured in a hands-on play: the first
+  // damage landed 3.0 s after the wave started, which is less than it takes to read the wave card and make a first
+  // throw — health gone before the player has aimed once is the difference between a fair first run and a cheap one.
+  // Only the first wave of the first run ever, and only until they throw for the first time.
+  G.graceEligible = !(Store.data && Store.data.everPlayed);
   G.modeKind = kind || 'camp';
   G.wave = wave || 1;
   G.up = Store.data.up || { power: 0, ammo: 0, hp: 0, crit: 0 };
@@ -1385,6 +1393,7 @@ function menuCast() {
 }
 
 function startWave(n) {
+  G.grace = (n === 1 && G.graceEligible) ? GRACE_T : 0;
   G.wave = n;
   G.enemies = [];
   G.shots = []; G.parts = []; G.sparks = [];
@@ -1550,6 +1559,7 @@ function playerThrow(vx, vy) {
   const type = G.sel;
   if (G.ammo[type] <= 0 || G.cd[type] > 0 || G.mode !== 'play') return false;
   G.ammo[type]--; G.cd[type] = throwCooldown(ITEMS[type]); G.throws++;
+  if (G.throws === 1 && !Store.data.everPlayed) { Store.data.everPlayed = true; Store.save(); }
   throwItem(type, vx, vy, 'you');
   AudioKit.sfx('throw');
   // THE EMPTY CARD IS NOT A CHOICE. Throwing your last tomato used to leave an empty item selected, so
@@ -1706,6 +1716,8 @@ function update(dt) {
     for (const k of ITEM_ORDER) { if ((G.ammo[k] || 0) < (G.maxAmmo[k] || 0)) { G.ammo[k]++; break; } }
   }
 
+  if (G.grace > 0) G.grace = Math.max(0, G.grace - dt);
+
   // enemies
   for (const e of G.enemies) {
     e.t += dt; e.wob += dt;
@@ -1715,6 +1727,7 @@ function update(dt) {
     if (e.face > 0) e.face -= dt;
     if (e.stun > 0) { e.stun -= dt; continue; }
     if (e.wet > 0) e.wet -= dt;
+    if (G.grace > 0) continue;          // the grace holds their fire; their clocks do not run through it
     e.cd -= dt * (e.wet > 0 ? .55 : 1);
     if (e.cd <= 0) {
       e.wind = .42;
