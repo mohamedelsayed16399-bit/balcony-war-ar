@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r29 · 05:09";
+const BUILD = "r29 · 05:16";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1316,6 +1316,8 @@ function render() {
     ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 3 * View.dpr; ctx.setLineDash([16 * View.dpr, 14 * View.dpr]);
     ctx.beginPath(); ctx.moveTo(0, gy + 24 * View.dpr); ctx.lineTo(View.cv.width, gy + 24 * View.dpr); ctx.stroke(); ctx.setLineDash([]);
   }
+  // the stamp lives in the empty letterbox band; the game's own clip never reaches down there
+  drawBuildStamp(ctx, View.oy >= 24 * View.dpr);
   ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   const sh = G.shake;
@@ -1489,6 +1491,33 @@ function render() {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
+  if (View.oy < 24 * View.dpr) drawBuildStamp(ctx, false);
+}
+
+// The stamp is drawn last, over every screen, in the bottom-right corner: a screenshot that does
+// not say which build it is cannot be compared with anything. The old one was drawn first inside
+// the menu, under the menu's own vignette, and only on the menu — which is why it read as absent.
+function drawBuildStamp(ctx, inBand) {
+  const label = typeof BUILD === 'string' ? BUILD : '';
+  if (!label) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const dpr = View.dpr, size = 9 * dpr;
+  ctx.font = FONT(size, '600');
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 14 * dpr, bh = 15 * dpr;
+  const bx = View.cv.width - 10 * dpr - bw;
+  // in the band: hard against the bottom edge, on the asphalt; no band (a 16:9 phone): the corner
+  // of the play area, over the tray, which is the least-bad place left
+  const by = inBand ? View.cv.height - 8 * dpr - bh : View.cv.height - View.oy - 10 * dpr - bh;
+  ctx.globalAlpha = .66; ctx.fillStyle = 'rgba(12,6,18,.9)';
+  rr(ctx, bx, by, bw, bh, 7 * dpr); ctx.fill();
+  ctx.globalAlpha = .9; ctx.strokeStyle = 'rgba(255,214,150,.30)'; ctx.lineWidth = dpr; ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffe9c0';
+  ctx.fillText(label, bx + bw - 7 * dpr, by + bh / 2 + .5 * dpr);
+  ctx.restore();
 }
 
 function drawCracks(ctx) {
@@ -1593,19 +1622,17 @@ function drawEnemy(ctx, e) {
   } else {
     fn(ctx, e.x, e.y, e.s, t, st);
   }
-  // hit flash overlay — it rides the same shove as the body, and the face keeps its own
-  // channel: the wash is punched out around the head so the pain face stays legible
+  // hit flash: a warm tint over the whole figure, head to feet. It rides the same shove as the
+  // body (the transform is already on the stack, so it is drawn in sprite space).
+  // Why a tint and not a pale wash: measured over the head, a pale wash lifted all three channels
+  // and left the hue where it was, so at 360 it read as fog rather than as a hit. A red-orange
+  // tint moves R and holds B, so the hair, the jeans and the outline change colour too — and the
+  // outline is the channel that survives at this size.
   if (e.flash > 0) {
-    // the shove is already on the canvas stack (drawEnemy applied it above), so the wash
-    // is drawn in sprite space: applying it twice would slide the blob off the body
     ctx.save();
-    // the wash hugs the body: wider than the character it stops being «he is flashing»
-    // and starts being a halo floating behind him
-    // the wash shifts hue as well as light: a pale tint only changes brightness, and brightness
-    // alone is the signal that failed to read at 360
-    ctx.globalAlpha = Math.min(.46, e.flash * 2.6);
-    ctx.fillStyle = '#ffa978';
-    ell(ctx, e.x, e.y - 46 * e.s, 14 * e.s, 32 * e.s); ctx.fill();
+    ctx.globalAlpha = Math.min(.60, e.flash * 3.2);
+    ctx.fillStyle = '#ff4a1e';
+    ell(ctx, e.x, e.y - 38 * e.s, 15 * e.s, 38 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -1873,7 +1900,6 @@ function drawScreens(ctx) {
 function dim(ctx, a = .6) { ctx.fillStyle = `rgba(12,6,18,${a})`; ctx.fillRect(0, 0, W, H); }
 
 function drawMenu(ctx) {
-  text(ctx, typeof BUILD === 'string' ? BUILD : '', W - 14, H - 9, 8, 'rgba(255,233,192,.58)', 'right', '400', false);
   // soft vignette so the panel reads
   const vg = ctx.createLinearGradient(0, 300, 0, 640);
   vg.addColorStop(0, 'rgba(12,6,18,0)'); vg.addColorStop(.45, 'rgba(12,6,18,.55)'); vg.addColorStop(1, 'rgba(12,6,18,.95)');
