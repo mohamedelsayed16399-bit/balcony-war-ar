@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r108 · 20:28 · e0968bf3";
+const BUILD = "r109 · 20:36 · 6fe813d4";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -306,7 +306,7 @@ Art.ummFatma = (ctx, x, y, s, t, st) => {
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s); ctx.rotate(sway);
   // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
   // puddle and leaves the character floating; the tight core is what says «standing on this».
-  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 24 * 1.28, 6 * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, -3.2, 3, 24 * 1.34, 6 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24 * .82, 6 * .8); ctx.fill();
   // slippers
   ctx.fillStyle = '#6b4a2f'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
@@ -400,7 +400,7 @@ Art.sayed = (ctx, x, y, s, t, st) => {
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
   // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
   // puddle and leaves the character floating; the tight core is what says «standing on this».
-  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 24 * 1.28, 6 * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, -3.2, 3, 24 * 1.34, 6 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 24 * .82, 6 * .8); ctx.fill();
   shoe(ctx, -9, 0, 1, '#5a3a22'); shoe(ctx, 9, 0, 1, '#5a3a22');
   // galabeya
@@ -457,7 +457,7 @@ Art.shopKid = (ctx, x, y, s, t, st) => {
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
   // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
   // puddle and leaves the character floating; the tight core is what says «standing on this».
-  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 18 * 1.28, 5 * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, -2.6, 3, 18 * 1.34, 5 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 18 * .82, 5 * .8); ctx.fill();
   // sneakers
   ctx.fillStyle = '#f2f2f2'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.4;
@@ -491,6 +491,12 @@ Art.shopKid = (ctx, x, y, s, t, st) => {
   ctx.beginPath(); ctx.moveTo(-13, -70);
   for (let i = 0; i < 5; i++) { ctx.lineTo(-11 + i * 5.5, -84 - (i % 2) * 4); ctx.lineTo(-8 + i * 5.5, -70); }
   ctx.closePath(); ctx.fill(); ctx.stroke();
+  // rim light on the sun side, same as the player: one sun means every fighter agrees about where it is
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,208,150,.85)'; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -66, 12.4, -1.05, .5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(15.5, -40); ctx.quadraticCurveTo(17.5, -30, 16, -18); ctx.stroke();
+  ctx.restore();
   if (st === 'ko') hitFace(ctx, FACE.kid, st);
   else {
     eye(ctx, -4.6, -66, 3.2, 1); eye(ctx, 4.6, -66, 3.2, 1);
@@ -509,7 +515,7 @@ Art.boss = (ctx, x, y, s, t, st) => {
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
   // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
   // puddle and leaves the character floating; the tight core is what says «standing on this».
-  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 30 * 1.28, 7 * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, -3.6, 3, 30 * 1.34, 7 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 30 * .82, 7 * .8); ctx.fill();
   shoe(ctx, -11, 0, 1.2, '#4b2f1a'); shoe(ctx, 11, 0, 1.2, '#4b2f1a');
   // big galabeya belly
@@ -618,7 +624,7 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   if (hz > 0) { ctx.translate(hz * 6 * hdir, 0); ctx.scale(1 + .06 * hz, 1 - .09 * hz); }
   // TWO LAYERS, NOT ONE: a soft spread under a tight dark core. A single wide pale ellipse reads as a
   // puddle and leaves the character floating; the tight core is what says «standing on this».
-  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, 0, 3, 26 * 1.28, 7 * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(52,26,18,.20)'; ell(ctx, -3.4, 3, 26 * 1.34, 7 * 1.5); ctx.fill();
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26 * .82, 7 * .8); ctx.fill();
   // LEGS. The old sprite had none: the shirt ran from the collar to below the feet line, so the outline
   // was one blob from the shoulders down — a mushroom in silhouette, with no stance at all. Two tapered
@@ -672,6 +678,14 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // ear
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, 15.5, -82 + duck, 4); ctx.fill(); ctx.stroke();
+  // RIM LIGHT, on the side the sun is on. A low sun from the upper right leaves a warm line down the right edge of
+  // everything it touches; without it the scene is lit by nothing in particular, which is what «nothing says where
+  // the light comes from» looks like.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,208,150,.85)'; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -84 + breathe * .2 + duck, 16.2, -1.15, .55); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(21.5, -50); ctx.quadraticCurveTo(24.5, -38, 22.5, -20); ctx.stroke();
+  ctx.restore();
   // the body's save() is opened at line ~363 and must be closed HERE: the arm is drawn before it
   // now, so this is the only restore in the function. Leaving it out left the player's transform
   // on the context and the whole HUD was drawn at 0.84 scale around him, off the screen.
@@ -952,7 +966,7 @@ Art.wallTile = () => {
       pts.forEach((p, i) => i ? x.lineTo(p[0] + dx, p[1] + dy) : x.moveTo(p[0] + dx, p[1] + dy));
       x.stroke();
     };
-    draw(.7, .7, LIP, .9);
+    draw(.7, -.7, LIP, .9);   // lit lip up and to the RIGHT of the groove
     draw(0, 0, 'rgba(84,54,36,.42)', .9);
   }
   // 3. where the plaster has fallen off, the brick underneath — 25 cm courses at 30 px/m
@@ -1063,7 +1077,10 @@ Art.balconyBack = (ctx, b) => {
   ctx.fillStyle = '#8d6040'; ctx.fillRect(b.x0, b.y + 9, b.x1 - b.x0, 5);
   // shadow under the slab: deeper on the LEFT, because the sun is up and to the right and the slab throws its
   // shade away from it. A flat band said nothing about where the light was.
-  ctx.fillStyle = 'rgba(60,30,20,.20)'; ctx.fillRect(b.x0, b.y + 14, b.x1 - b.x0, 10);
+  // deeper on the LEFT: the sun is up and to the right, so the slab throws its shade away from it
+  const sg = ctx.createLinearGradient(b.x0, 0, b.x1, 0);
+  sg.addColorStop(0, 'rgba(48,24,16,.34)'); sg.addColorStop(.55, 'rgba(60,30,20,.18)'); sg.addColorStop(1, 'rgba(60,30,20,.07)');
+  ctx.fillStyle = sg; ctx.fillRect(b.x0, b.y + 14, b.x1 - b.x0, 10);
 };
 // railing drawn in FRONT of the enemy
 Art.balconyFront = (ctx, b) => {
@@ -1232,6 +1249,18 @@ Art.buildBackground = (scale) => {
   Art.BALC.forEach(b => Art.balconyBack(x, b));
   Art.rightBuilding(x);
   Art.street(x);
+  // THE SUN, ONCE, OVER EVERYTHING. A low sun from the upper right: a warm wash that reaches in from the right
+  // edge, a cool shade down the left edge, and a glow near the top right where it sits. Built into the
+  // pre-rendered background, so the whole frame agrees on where the light comes from for free.
+  const sun = x.createLinearGradient(W, 0, W - 210, 0);
+  sun.addColorStop(0, 'rgba(255,168,86,.40)'); sun.addColorStop(.45, 'rgba(255,172,96,.16)'); sun.addColorStop(1, 'rgba(255,176,104,0)');
+  x.fillStyle = sun; x.fillRect(0, 0, W, H);
+  const shade = x.createLinearGradient(0, 0, 110, 0);
+  shade.addColorStop(0, 'rgba(30,22,70,.30)'); shade.addColorStop(1, 'rgba(34,26,74,0)');
+  x.fillStyle = shade; x.fillRect(0, 0, 110, H);
+  const glow = x.createRadialGradient(W - 30, 90, 8, W - 30, 90, 190);
+  glow.addColorStop(0, 'rgba(255,198,132,.22)'); glow.addColorStop(1, 'rgba(255,198,132,0)');
+  x.fillStyle = glow; x.fillRect(0, 0, W, H);
   return c;
 };
 
