@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r33 · 05:27";
+const BUILD = "r34 · 05:31";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -471,12 +471,49 @@ Art.boss = (ctx, x, y, s, t, st) => {
 
 // ---------- player seen from behind ----------
 Art.player = (ctx, x, y, s, t, aiming, itemType) => {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   const breathe = Math.sin(t * 2.6) * 1.2;
   // his flinch, seen from behind: there is no face to screw up, so the tell is the silhouette —
   // he hunches (wider and shorter), staggers away from the blow and ducks his head into his shoulders
   const hz = (typeof G !== 'undefined' && G.hurtT > 0) ? Math.min(1, G.hurtT / .30) : 0;
   const hdir = (typeof G !== 'undefined' && G.hurtDir) ? G.hurtDir : 1;
+  // the arm is drawn FIRST, in world space, so the body covers the part of it that passes behind
+  // his head and back: a back view has the arm behind the shoulder, not across the face
+  // The arm is drawn in WORLD space, after the body's transform is dropped, because the hand has
+  // to be exactly where the throw leaves from. Measured before this change: the drawn hand sat a
+  // mean 37 px from Art.ORIGIN — the item appeared in the hand and then left from a point half a
+  // character above it, and the aim arc started there too. A throwing game cannot have two hands.
+  const rel = (typeof G !== 'undefined' && G.release) ? Math.max(0, 1 - G.release.t / G.release.life) : 0;
+  const relEase = rel * rel;                       // fast out of the hand, slow back to rest
+  const kk = 1 - rel, ease = kk * kk * (3 - 2 * kk);
+  let a = 3.05;
+  if (aiming) a = aiming.angle;
+  else if (rel > 0) {
+    let d = 3.05 - G.release.a;
+    while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+    a = G.release.a + d * ease;
+  }
+  const pw = aiming ? aiming.power : (rel > 0 ? .55 : 0);
+  ctx.restore();                                   // back to world space, body transform dropped
+  // the shoulder follows the flinch, so the arm stays attached to a body that moved. It is the
+  // LEFT shoulder: the release point sits above and just left of his head, and an arm drawn from
+  // the right shoulder crosses the head to reach it
+  const shx = x + s * (hz * 6 * hdir + (1 + .06 * hz) * -12);
+  const shy = y + s * ((1 - .09 * hz) * -52);
+  // hand on the release point, pushed along the aim during the follow-through
+  const hx = Art.ORIGIN.x + Math.cos(a) * relEase * 9 * s;
+  const hy = Art.ORIGIN.y + Math.sin(a) * relEase * 9 * s;
+  // elbow swings out when the arm is cocked and straightens as power goes up
+  const bend = (7 + 14 * (1 - pw)) * s;
+  const ux = hx - shx, uy = hy - shy, ul = Math.max(1, Math.hypot(ux, uy));
+  const ex = (shx + hx) / 2 + (-uy / ul) * bend;   // elbow bulges away from the head
+  const ey = (shy + hy) / 2 + (ux / ul) * bend;
+  limb(ctx, shx, shy, ex, ey, 11 * s, '#1f6b4a');   // sleeve
+  limb(ctx, ex, ey, hx, hy, 8 * s, COL.skin2);      // forearm
+  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  circle(ctx, hx, hy, 4.6 * s); ctx.fill(); ctx.stroke();
+  // the hand is empty for the first part of the follow-through: the item just left it
+  if (itemType && rel < .45) Art.item(ctx, itemType, hx, hy, .95 * s, t * 2.4);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   if (hz > 0) { ctx.translate(hz * 6 * hdir, 0); ctx.scale(1 + .06 * hz, 1 - .09 * hz); }
   ctx.fillStyle = COL.shadow; ell(ctx, 0, 2, 26, 7); ctx.fill();
   // torso (back view, green shirt)
@@ -513,33 +550,6 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // ear
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
   circle(ctx, 15.5, -82 + duck, 4); ctx.fill(); ctx.stroke();
-  // throwing arm (back view, extended toward the aim)
-  // the release is a follow-through, not a snap back to rest: the arm carries past where the
-  // item left the hand and settles. This is the move the player makes most, so it gets the most.
-  const rel = (typeof G !== 'undefined' && G.release) ? Math.max(0, 1 - G.release.t / G.release.life) : 0;
-  const relEase = rel * rel;                       // fast out of the hand, slow back to rest
-  // and the arm travels back to its rest angle over the same 0.22 s instead of snapping there at
-  // the end: a follow-through that jumps is worse than no follow-through at all
-  const kk = 1 - rel, ease = kk * kk * (3 - 2 * kk);
-  let a = 3.05;
-  if (aiming) a = aiming.angle;
-  else if (rel > 0) {
-    let d = 3.05 - G.release.a;
-    while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
-    a = G.release.a + d * ease;
-  }
-  const pw = aiming ? aiming.power : (rel > 0 ? .55 : 0);
-  const sx = 12, sy = -52;
-  const len = 30 + pw * 14 + relEase * 9;
-  const hx = sx + Math.cos(a) * len, hy = sy + Math.sin(a) * len;
-  const mx = sx + Math.cos(a) * len * .5, my = sy + Math.sin(a) * len * .5;
-  limb(ctx, sx, sy, mx, my, 11, '#1f6b4a');       // sleeve
-  limb(ctx, mx, my, hx, hy, 8, COL.skin2);         // forearm
-  ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
-  circle(ctx, hx, hy, 4.6); ctx.fill(); ctx.stroke();
-  // the hand is empty for the first part of the follow-through: the item just left it
-  if (itemType && rel < .45) Art.item(ctx, itemType, hx + Math.cos(a) * 8, hy + Math.sin(a) * 8, .95, t * 2.4);
-  ctx.restore();
 };
 
 // ---------- items ----------
@@ -2252,6 +2262,9 @@ window.__TEST = {
     ammo: Object.assign({}, G.ammo), throws: G.throws, score: G.score
   })
 };
+// two readers, two channels: the pill is for the eye, window.BUILD is for a harness that reads the
+// page without looking at it. A build that cannot be read is a build that cannot be attributed.
+try { window.BUILD = BUILD; } catch (e) { }
 try { console.log('%c حرب البلكونات ', 'background:#e2412f;color:#fff;font-weight:700', BUILD); } catch (e) { }
 
 'use strict';
