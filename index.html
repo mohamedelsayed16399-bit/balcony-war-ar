@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r94 · 16:02";
+const BUILD = "r95 · 16:47 · bb79b87d";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2797,6 +2797,12 @@ function selectItem(i) {
 }
 // keep throws in the upward half so aiming feels right
 function clampAngle(angle) {
+  // atan2 hands back +π for straight LEFT, and the old clamp only knew about negative angles, so a drag
+  // straight left was treated as «pointing right» and clamped to −3°. Measured: dragging straight left put
+  // the aim at −3°, the opposite side of the cone. +π is the left edge, not the right one.
+  while (angle > Math.PI) angle -= TAU;
+  while (angle <= -Math.PI) angle += TAU;
+  if (angle > Math.PI / 2) return -Math.PI + 0.06;
   if (angle > -0.06) return -0.06;
   if (angle < -Math.PI + 0.06) return -Math.PI + 0.06;
   return angle;
@@ -2806,9 +2812,21 @@ function aimFrom(angle, power) {
   const snap = aimAssist(angle, power);
   G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
 }
+// THE DRAG IS MEASURED FROM WHERE THE THUMB LANDED, NOT FROM THE THROWER.
+// It used to be atan2(finger - Art.ORIGIN), and the thrower sits at (286,388) while the player's body is
+// at (300,476) — 88 px BELOW it. A thumb resting on its own character therefore pointed at the ground, and
+// every downward angle is clamped to the horizontal edge, so the first ~90 px of a drag all produced the
+// same aim: measured on the live build, three different finger positions gave −3°, −3°, −3° and the
+// indicator did not move. «مش عارف اتحكم فى مؤشر تحديد الهدف» was exactly that: a dead first half of the
+// gesture. From the touch point the same drag changes the aim on every pixel, in the direction the finger
+// actually travels — which is what the hint on screen already tells the player to do.
 function updateAim(p) {
-  const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
-  aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(Math.hypot(dx, dy) / 150, .18, 1));
+  const ax = dragStart ? dragStart.x : Art.ORIGIN.x;
+  const ay = dragStart ? dragStart.y : Art.ORIGIN.y;
+  const dx = p.x - ax, dy = p.y - ay;
+  const d = Math.hypot(dx, dy);
+  if (d < 6) return;                       // a touch is not yet a direction
+  aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(d / 120, .18, 1));
 }
 
 // aim assist: if the drag points near a neighbour, solve the shot exactly and
@@ -2850,6 +2868,13 @@ function onMove(p) { if (dragging) updateAim(p); }
 function onUp(p) {
   if (!dragging) return;
   dragging = false;
+  // a tap without a drag still means something: point at the balcony and let go. It aims from the thrower
+  // at the touched spot, which is the old behaviour kept for the player who taps instead of dragging.
+  if (!G.aiming && p) {
+    const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 6) aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(d / 150, .18, 1));
+  }
   releaseThrow();
 }
 // the one place a throw happens, whether the finger lifted or S.input said release
@@ -3014,8 +3039,7 @@ window.__TEST = {
 };
 // two readers, two channels: the pill is for the eye, window.BUILD is for a harness that reads the
 // page without looking at it. A build that cannot be read is a build that cannot be attributed.
-try { window.BUILD = BUILD;
-window.FINGERPRINT="47072ea3"; } catch (e) { }
+try { window.BUILD = BUILD; } catch (e) { }
 try { console.log('%c حرب البلكونات ', 'background:#e2412f;color:#fff;font-weight:700', BUILD); } catch (e) { }
 
 'use strict';
