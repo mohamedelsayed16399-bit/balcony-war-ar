@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r34 · 05:31";
+const BUILD = "r35 · 05:35";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -502,13 +502,27 @@ Art.player = (ctx, x, y, s, t, aiming, itemType) => {
   // hand on the release point, pushed along the aim during the follow-through
   const hx = Art.ORIGIN.x + Math.cos(a) * relEase * 9 * s;
   const hy = Art.ORIGIN.y + Math.sin(a) * relEase * 9 * s;
-  // elbow swings out when the arm is cocked and straightens as power goes up
-  const bend = (7 + 14 * (1 - pw)) * s;
-  const ux = hx - shx, uy = hy - shy, ul = Math.max(1, Math.hypot(ux, uy));
-  const ex = (shx + hx) / 2 + (-uy / ul) * bend;   // elbow bulges away from the head
-  const ey = (shy + hy) / 2 + (ux / ul) * bend;
-  limb(ctx, shx, shy, ex, ey, 11 * s, '#1f6b4a');   // sleeve
+  // TWO BONES, FIXED LENGTHS. The hand is a target, not a stretch: the upper arm and the forearm
+  // keep their length and the elbow bends to reach. Before this the "elbow" was a midpoint pushed
+  // sideways, so the limb grew 7.6 px (17% of a 45 px arm) through the follow-through — an arm that
+  // changes length reads as reaching, not throwing.
+  const L1 = 28 * s, L2 = 32 * s;                  // upper arm, forearm
+  const dx = hx - shx, dy = hy - shy;
+  const d0 = Math.max(.001, Math.hypot(dx, dy));
+  const d = Math.min(d0, (L1 + L2) * .998);        // out of reach: stay straight, never stretch
+  const ux = dx / d0, uy = dy / d0;
+  const ca = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, L1 * L1 - ca * ca));
+  // the elbow sits on the outside of the arm — away from his head, which is to the right of the
+  // release point. Chosen by position, not by angle, so it cannot pop as the aim swings.
+  const e1x = shx + ux * ca - uy * hh, e1y = shy + uy * ca + ux * hh;
+  const e2x = shx + ux * ca + uy * hh, e2y = shy + uy * ca - ux * hh;
+  const ex = Math.min(e1x, e2x), ey = (e1x <= e2x ? e1y : e2y);
+  limb(ctx, shx, shy, ex, ey, 11 * s, '#1f6b4a');   // sleeve = upper arm
+  ctx.fillStyle = '#1f6b4a'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
+  circle(ctx, ex, ey, 5.6 * s); ctx.fill(); ctx.stroke();  // the elbow itself, so the bend reads
   limb(ctx, ex, ey, hx, hy, 8 * s, COL.skin2);      // forearm
+  if (typeof window !== 'undefined') window.__ARM = { shx, shy, ex, ey, hx, hy, L1, L2, d0, rel };
   ctx.fillStyle = COL.skin1; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2;
   circle(ctx, hx, hy, 4.6 * s); ctx.fill(); ctx.stroke();
   // the hand is empty for the first part of the follow-through: the item just left it
