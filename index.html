@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r25 · 05:02";
+const BUILD = "r26 · 05:01";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1309,17 +1309,24 @@ function render() {
     const k = clamp(s.t / s.life, 0, 1), a = 1 - k;
     const rad = s.size * (.55 + k * 1.5);
     ctx.save();
+    const rays = [];
+    for (let i = 0; i < 8; i++) {
+      const an = i / 8 * TAU + .39, c = Math.cos(an), sn = Math.sin(an);
+      rays.push([c * (rad + 2), sn * (rad + 2), c * (rad + 6 + s.size * .5), sn * (rad + 6 + s.size * .5)]);
+    }
+    // inked edge first: a white burst has to hold on the pale balcony wall too, and an
+    // outline does that without tinting the burst itself
+    ctx.globalAlpha = a * .5;
+    ctx.strokeStyle = 'rgba(44,22,32,1)';
+    ctx.lineWidth = s.ring * (1 - k * .55) + 2.6;
+    circle(ctx, s.x, s.y, rad); ctx.stroke();
+    ctx.lineWidth = 2.6 * (1 - k * .5) + 2.4;
+    for (const r of rays) { ctx.beginPath(); ctx.moveTo(s.x + r[0], s.y + r[1]); ctx.lineTo(s.x + r[2], s.y + r[3]); ctx.stroke(); }
     ctx.globalAlpha = a * .95;
     ctx.strokeStyle = s.col; ctx.lineWidth = s.ring * (1 - k * .55);
     circle(ctx, s.x, s.y, rad); ctx.stroke();
     ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2.6 * (1 - k * .5);
-    for (let i = 0; i < 8; i++) {
-      const an = i / 8 * TAU + .39;
-      ctx.beginPath();
-      ctx.moveTo(s.x + Math.cos(an) * (rad + 2), s.y + Math.sin(an) * (rad + 2));
-      ctx.lineTo(s.x + Math.cos(an) * (rad + 6 + s.size * .5), s.y + Math.sin(an) * (rad + 6 + s.size * .5));
-      ctx.stroke();
-    }
+    for (const r of rays) { ctx.beginPath(); ctx.moveTo(s.x + r[0], s.y + r[1]); ctx.lineTo(s.x + r[2], s.y + r[3]); ctx.stroke(); }
     ctx.globalAlpha = a * .85; ctx.fillStyle = '#fff';
     circle(ctx, s.x, s.y, Math.max(0, s.size * .30 * (1 - k))); ctx.fill();
     ctx.restore();
