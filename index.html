@@ -1417,9 +1417,11 @@ function drawHUD(ctx) {
       rr(ctx, x, y, bw, bh * frac, 10); ctx.fill();
     }
   });
-  // hint
+  // hint — sits above the street band, clear of the item cards
   if (G.wave === 1 && G.throws < 2 && G.mode === 'play') {
-    text(ctx, 'اسحب في اتجاه الجيران وسيب', W / 2, H - 96, 12, '#fff6d0');
+    ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, W / 2 - 98, 484, 196, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,212,94,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, 'اسحب في اتجاه الجيران وسيب', W / 2, 500, 12, '#fff6d0');
   }
 }
 
@@ -1641,30 +1643,38 @@ function updateAim(p) {
   G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
 }
 
-// cheap trajectory check: pull a near miss onto the enemy the player is clearly aiming at
+// aim assist: if the drag points near a neighbour, solve the shot exactly and
+// only lock when the solved path really hits — a green ring always means a hit
 function aimAssist(angle, power) {
   const it = ITEMS[G.sel];
   const speed = it.speed * playerSpeedMul() * (.38 + .62 * power);
   const g = GRAV * it.grav;
-  let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
-  let best = null;
-  for (let i = 0; i < 130; i++) {
-    vy += g * .014; x += vx * .014; y += vy * .014;
-    for (const e of G.enemies) {
-      if (!e.alive) continue;
-      const cx = e.x, cy = e.y - 52 * e.s;
-      const d = Math.hypot(x - cx, y - cy);
-      if (!best || d < best.dist) best = { dist: d, ex: cx, ey: cy, id: e.id, px: x, py: y };
+  const hitsWith = (a, e) => {
+    let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+    for (let i = 0; i < 220; i++) {
+      vy += g * .016; x += vx * .016; y += vy * .016;
+      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) return true;
+      if (y > 520 && x < 250) return false;
+      if (y > 566 || x < 4 || x > W - 4) return false;
     }
-    if (y > 580 || x < 4 || x > W - 4) break;
+    return false;
+  };
+  let best = null;
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+    const cx = e.x, cy = e.y - 52 * e.s;
+    let d = Math.abs(Math.atan2(cy - Art.ORIGIN.y, cx - Art.ORIGIN.x) - angle);
+    if (d > Math.PI) d = TAU - d;
+    if (d > .30) continue;
+    const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, cx, cy, speed);
+    if (!sol) continue;
+    for (const da of [0, .02, -.02, .04, -.04, .07, -.07, .1, -.1]) {
+      const a = sol.a + da;
+      if (hitsWith(a, e)) { if (!best || d < best.d) best = { id: e.id, d, a }; break; }
+    }
   }
-  if (!best || best.dist > 44) return { angle, id: null, dist: 999 };
-  // nudge toward the target: vertical miss over horizontal distance
-  const horiz = Math.max(40, Math.hypot(best.ex - Art.ORIGIN.x, best.ey - Art.ORIGIN.y));
-  const miss = best.py - best.ey;
-  let corr = clamp(-Math.atan2(miss, horiz) * .85, -.14, .14);
-  if (best.dist < 14) corr = 0;
-  return { angle: angle + corr, id: best.id, dist: best.dist };
+  if (!best) return { angle, id: null, dist: 999 };
+  return { angle: best.a, id: best.id, dist: 0 };
 }
 
 function onMove(p) { if (dragging) updateAim(p); }
