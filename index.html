@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r109 · 20:36 · 6fe813d4";
+const BUILD = "r110 · 20:41 · a260493f";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1261,6 +1261,15 @@ Art.buildBackground = (scale) => {
   const glow = x.createRadialGradient(W - 30, 90, 8, W - 30, 90, 190);
   glow.addColorStop(0, 'rgba(255,198,132,.22)'); glow.addColorStop(1, 'rgba(255,198,132,0)');
   x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  // DENSITY FALLS OFF AWAY FROM THE FIGHT. Detail spread evenly edge to edge flattens a frame: the eye has no
+  // reason to settle anywhere. This pulls the two fighters' zone forward by pulling the outer frame back — a soft
+  // neutral veil over the corners and the top, nothing at all where the play is. It is a veil, not a wash: it
+  // only reaches the outer 35% of the radius.
+  const focus = x.createRadialGradient(196, 300, 120, 196, 300, 430);
+  focus.addColorStop(0, 'rgba(40,26,34,0)');
+  focus.addColorStop(.62, 'rgba(40,26,34,.10)');
+  focus.addColorStop(1, 'rgba(36,22,32,.30)');
+  x.fillStyle = focus; x.fillRect(0, 0, W, H);
   return c;
 };
 
@@ -2461,9 +2470,12 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
 }
 
 // ---------------- HUD ----------------
+const MARGIN = 10;   // the frame's margin: the top bar and the item tray both hang from this
 function drawHUD(ctx) {
-  // top bar
-  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, 6, 6, W - 12, 46, 12); ctx.fill();
+  // ONE MARGIN FOR EVERY PANEL. The top bar sat at 6 and the item tray's backing at 15, so the two heaviest
+  // panels on screen disagreed about where the frame starts by 9 px. MARGIN is the frame's margin now, and the
+  // tray below uses the same number.
+  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, MARGIN, 6, W - MARGIN * 2, 46, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.35)'; ctx.lineWidth = 1.4; ctx.stroke();
   // hp
   const hpFrac = clamp(G.hp / G.maxHp, 0, 1);
@@ -2510,7 +2522,8 @@ function drawHUD(ctx) {
   const startX = (W - totalW) / 2, y = H - bh - 8;
   // solid backing so the road markings behind the row can't read as a divider inside the cards
   ctx.fillStyle = '#160d18';
-  rr(ctx, startX - 8, y - 8, totalW + 16, bh + 16, 14); ctx.fill();
+  // the backing reaches the same margin the top bar does, and the cards stay centred inside it
+  rr(ctx, MARGIN, y - 8, W - MARGIN * 2, bh + 16, 14); ctx.fill();
   ITEM_ORDER.forEach((k, i) => {
     const x = startX + i * (bw + gap);
     const on = G.sel === k;
