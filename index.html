@@ -763,7 +763,7 @@ const G = {
   enemies: [], shots: [], parts: [], texts: [], shake: 0, flash: 0,
   sel: 'tomato', ammo: {}, cd: {}, up: { power: 0, ammo: 0, hp: 0, crit: 0 },
   hits: 0, throws: 0, waveTime: 0, combo: 0, lastHit: -9, aiming: null,
-  hitFlash: 0, slowmo: 0, over: false, waveReport: [], paused: false
+  hitFlash: 0, slowmo: 0, over: false, waveReport: [], paused: false, hitStop: 0, damage: 0, hpPulse: 0
 };
 
 function resetRun(kind, wave) {
@@ -773,6 +773,7 @@ function resetRun(kind, wave) {
   G.maxHp = 120 + (G.up.hp || 0) * 22;
   G.hp = G.maxHp;
   G.coins = 0; G.score = 0; G.shots = []; G.parts = []; G.texts = [];
+  G.damage = 0; G.hitStop = 0; G.hpPulse = 0;
   G.waveReport = []; G.throws = 0; G.hits = 0; G.over = false;
   startWave(G.wave);
 }
@@ -898,6 +899,9 @@ function hitEnemy(e, p) {
   const crit = Math.random() < critChance();
   let dmg = p.dmg * (crit ? 2 : 1);
   e.hp -= dmg; e.flash = .18; e.hitT = .18;
+  e.recoil = 1; e.recoilDir = p.vx > 0 ? 1 : -1;
+  G.hitStop = Math.max(G.hitStop, crit ? .075 : .04);
+  G.shake = Math.max(G.shake, crit ? 10 : 5.5);
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
   if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
   G.hits++;
@@ -920,7 +924,8 @@ function hitEnemy(e, p) {
 
 function hurtPlayer(p) {
   const dmg = p.dmg;
-  G.hp -= dmg; G.shake = Math.max(G.shake, 7); G.hitFlash = .25;
+  G.hp -= dmg; G.shake = Math.max(G.shake, 8); G.hitFlash = .25;
+  G.hitStop = Math.max(G.hitStop, .05); G.damage = Math.min(3, G.damage + (dmg > 8 ? 1 : 0.5)); G.hpPulse = 1;
   AudioKit.sfx('hurt');
   burst(p.x, p.y, '#ffb3a0', 10, 160, 3);
   popText(Art.YOU.x - 30, Art.YOU.y - 96, '-' + dmg, '#ff6b52', 16);
@@ -1008,6 +1013,7 @@ function update(dt) {
       G.coins += reward;
       AudioKit.sfx('win');
       Store.data.best = Math.max(Store.data.best || 0, G.wave); Store.save();
+      G.damage = Math.max(0, G.damage - 1.2);
       G.waveReport.push({ wave: G.wave, hpLeft: Math.round(G.hp), maxHp: G.maxHp, throws: G.throws, hits: G.hits, time: +G.waveTime.toFixed(1), coins: reward });
     }
   }
@@ -1015,6 +1021,8 @@ function update(dt) {
 
 function updateFx(dt) {
   if (G.banner) G.banner.t += dt;
+  if (G.hpPulse > 0) G.hpPulse = Math.max(0, G.hpPulse - dt * 2.2);
+  for (const e of G.enemies) if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 6);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.hitFlash > 0) G.hitFlash -= dt;
   for (const p of G.parts) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .99; }
@@ -1115,6 +1123,7 @@ function render() {
 
   // player + aiming
   if (G.mode !== 'menu') Art.player(ctx, Art.YOU.x, Art.YOU.y, .84, G.t, G.aiming ? { angle: G.aiming.angle, power: G.aiming.power } : null, G.mode === 'play' ? G.sel : null);
+  drawCracks(ctx);
   Art.yourRail(ctx);
   if (G.aiming && G.mode === 'play') drawAimArc(ctx);
 
@@ -1135,6 +1144,23 @@ function render() {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
+}
+
+function drawCracks(ctx) {
+  const n = Math.round(clamp(G.damage, 0, 3));
+  if (!n) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(34,14,22,.75)'; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
+  const spots = [[250, 430], [300, 420], [268, 452]];
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = spots[i % spots.length];
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 7, cy + 9); ctx.lineTo(cx + 2, cy + 15); ctx.lineTo(cx + 10, cy + 24);
+    ctx.moveTo(cx + 7, cy + 9); ctx.lineTo(cx + 15, cy + 6);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawLaundry(ctx) {
@@ -1165,6 +1191,8 @@ function drawEnemy(ctx, e) {
     return;
   }
   const windup = e.wind > 0 ? 1 : 0;
+  const rec = e.recoil || 0;
+  if (rec > 0) { ctx.save(); ctx.translate((e.recoilDir || 1) * rec * 7 * e.s, 0); ctx.rotate((e.recoilDir || 1) * rec * .12); }
   const st = e.stun > 0 ? 'stun' : (windup ? 'throw' : 'idle');
   ctx.save();
   if (e.flash > 0) { ctx.globalAlpha = 1; }
@@ -1182,8 +1210,8 @@ function drawEnemy(ctx, e) {
   }
   // hit flash overlay
   if (e.flash > 0) {
-    ctx.globalAlpha = Math.min(.65, e.flash * 3);
-    ctx.fillStyle = '#fff';
+    ctx.globalAlpha = Math.min(.30, e.flash * 1.6);
+    ctx.fillStyle = '#ffd9a0';
     ell(ctx, e.x, e.y - 52 * e.s, 22 * e.s, 44 * e.s); ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -1209,6 +1237,7 @@ function drawEnemy(ctx, e) {
     ctx.fillStyle = 'rgba(99,201,240,.28)';
     ell(ctx, e.x, e.y - 4, 20 * e.s, 5); ctx.fill();
   }
+  if (rec > 0) ctx.restore();
   ctx.restore();
 }
 
@@ -1269,6 +1298,8 @@ function drawHUD(ctx) {
   // hp
   const hpFrac = clamp(G.hp / G.maxHp, 0, 1);
   ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, 14, 15, 108, 12, 6); ctx.fill();
+  if (G.hpPulse > 0) { ctx.fillStyle = `rgba(255,90,70,${G.hpPulse * .35})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
+  if (hpFrac < .3) { ctx.fillStyle = `rgba(255,70,50,${.12 + .12 * Math.sin(G.t * 9)})`; rr(ctx, 10, 11, 116, 20, 8); ctx.fill(); }
   ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
   rr(ctx, 14, 15, 108 * hpFrac, 12, 6); ctx.fill();
   text(ctx, 'بلكونتك', 68, 36, 10, '#ffd9a0');
@@ -1532,6 +1563,7 @@ function frame(ts) {
   if (!lastT) lastT = ts;
   let dt = (ts - lastT) / 1000; lastT = ts;
   if (dt > .25) dt = .25;
+  if (G.hitStop > 0) { G.hitStop -= dt; render(); requestAnimationFrame(frame); return; }
   acc += dt;
   let guard = 0;
   while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
