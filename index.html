@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r24 · 04:58";
+const BUILD = "r25 · 05:02";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1592,8 +1592,8 @@ function taperTrail(ctx, pts, wHead, wTail, rgb) {
   }
   const g = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[n - 1].x, pts[n - 1].y);
   g.addColorStop(0, 'rgba(' + rgb + ',0)');
-  g.addColorStop(.55, 'rgba(' + rgb + ',.26)');
-  g.addColorStop(1, 'rgba(' + rgb + ',.62)');
+  g.addColorStop(.55, 'rgba(' + rgb + ',.34)');
+  g.addColorStop(1, 'rgba(' + rgb + ',.80)');
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(L[0].x, L[0].y);
@@ -1608,7 +1608,7 @@ function taperTrail(ctx, pts, wHead, wTail, rgb) {
 function drawShot(ctx, p) {
   // trail: one short fat taper from the object backwards, gone inside two body lengths.
   // long and thin reads as dust; short and thick reads as speed.
-  taperTrail(ctx, p.trail, p.r * 1.55, 2.2, p.from === 'you' ? '255,217,160' : '255,120,90');
+  taperTrail(ctx, p.trail, p.r * 1.55, 2.2, p.from === 'you' ? '255,248,232' : '255,196,168');
   Art.item(ctx, p.type, p.x, p.y, p.from === 'you' ? 1 : 1.18, p.rot);
 }
 
@@ -1688,6 +1688,10 @@ function drawHUD(ctx) {
   // enemies left
   const left = G.enemies.filter(e => e.alive).length;
   const leftStr = left === 0 ? 'خلصوا' : left === 1 ? 'فاضل عدو واحد' : left === 2 ? 'فاضل عدوان' : 'فاضل ' + left + ' أعداء';
+  ctx.font = FONT(10.5, '700');
+  const lw = ctx.measureText(leftStr).width;
+  ctx.fillStyle = 'rgba(60,26,34,.55)'; rr(ctx, W - 34 - lw - 9, 28, lw + 16, 20, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,179,160,.28)'; ctx.lineWidth = 1; ctx.stroke();
   text(ctx, leftStr, W - 34, 38, 10.5, '#ffb3a0', 'right');
 
   // item selector
