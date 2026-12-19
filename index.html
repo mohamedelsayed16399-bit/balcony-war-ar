@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r57 · 10:32";
+const BUILD = "r58 · 10:54";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1146,11 +1146,16 @@ function startWave(n) {
 // wave 4 أم فاطمة, wave 5 الأسطى — and a player met each of them with no idea they were meeting
 // anyone: the banner said «الموجة 4» and a stranger was already on the balcony. The subtitle names
 // the newcomer, and on a wave with nobody new it falls back to what the mode is about.
+function waveSubtitleFor(t) { return 'على الخط: ' + ENEMIES[t].short + ' · بتوجع ' + ENEMIES[t].dmg; }
 function waveSubtitle(n) {
   const seen = new Set();
   for (let k = 1; k < n; k++) waveDef(k, G.modeKind).forEach(d => seen.add(d.type));
   const fresh = [];
   waveDef(n, G.modeKind).forEach(d => { if (!seen.has(d.type) && fresh.indexOf(d.type) < 0) fresh.push(d.type); });
+  // NAME IT AND PRICE IT. «على الخط: أم فاطمة» told a player who had just arrived and nothing about
+  // what meeting her costs. The second half comes from the same ENEMIES row the fight uses (dmg),
+  // so the number on the banner cannot drift from the number the throw takes off you.
+  if (fresh.length === 1) return waveSubtitleFor(fresh[0]);
   if (fresh.length) return 'على الخط: ' + fresh.map(t => ENEMIES[t].short).join(' و');
   return G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '';
 }
