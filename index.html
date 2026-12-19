@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r65 · 12:11";
+const BUILD = "r66 · 12:18";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2216,16 +2216,20 @@ function drawPause(ctx) {
   ctx.strokeStyle = 'rgba(255,210,120,.6)'; ctx.lineWidth = 2; ctx.stroke();
   text(ctx, 'وقفة', W / 2, cy + 34, 24, '#ffe9c0');
   G.buttons = [];
-  const row = (label, y, id, main) => {
-    ctx.fillStyle = main ? '#57c96a' : 'rgba(255,255,255,.10)';
+  const row = (label, y, id, main, danger) => {
+    ctx.fillStyle = danger ? '#a83232' : main ? '#57c96a' : 'rgba(255,255,255,.10)';
     rr(ctx, cx + 22, y, cw - 44, 44, 12); ctx.fill();
-    ctx.strokeStyle = main ? '#d6ffdf' : 'rgba(255,210,120,.45)'; ctx.lineWidth = 2; ctx.stroke();
-    text(ctx, label, W / 2, y + 22, 17, main ? '#12351d' : '#ffe9c0', 'center', '700', !main);
+    ctx.strokeStyle = danger ? '#ffd6d6' : main ? '#d6ffdf' : 'rgba(255,210,120,.45)'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, label, W / 2, y + 22, danger ? 15 : 17, danger ? '#fff4f0' : main ? '#12351d' : '#ffe9c0', 'center', '700', !main);
     G.buttons.push({ id, x: cx + 22, y, w: cw - 44, h: 44 });
   };
   row('كمّل', cy + 62, 'resume', true);
   row(AudioKit.musicOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false);
-  row('من الأول', cy + 170, 'pquit', false);
+  // «من الأول» wiped a run on ONE tap, and it sits 54px under the mute row on a phone. It now says
+  // what it would cost — the wave number, read from the run itself — and needs a second tap. Any other
+  // tap cancels it, and it expires on its own, so a confirm can never sit there waiting to be finished.
+  if (G.pauseConfirm > 0) row('متأكد؟ هتخسر الموجة ' + G.wave, cy + 170, 'pquit2', false, true);
+  else row('من الأول', cy + 170, 'pquit', false);
 }
 
 function drawScreens(ctx) {
@@ -2493,14 +2497,15 @@ function hitButton(p) {
 // it — and the case that actually costs a wave is not the player tapping pause, it is the phone ringing
 // and the tab going hidden while the world keeps running. Both doors call this. Coming back does NOT
 // resume: the card is still up and the player decides.
+const PAUSE_CONFIRM_T = 4;   // seconds a restart question stays open
 function setPaused(on) {
   if (on) {
     if (G.mode !== 'play' || G.paused) return false;   // never freeze a menu, a shop, or a dead player
-    G.paused = true; G.aiming = null; dragging = false; G.buttons = [];
+    G.paused = true; G.aiming = null; dragging = false; G.buttons = []; G.pauseConfirm = 0;
     return true;
   }
   if (!G.paused) return false;
-  G.paused = false;
+  G.paused = false; G.pauseConfirm = 0;
   return true;
 }
 
@@ -2537,9 +2542,11 @@ function onDown(p) {
   // paused: the card owns the screen, nothing below it reacts
   if (G.paused) {
     const b = hitButton(p);
+    if (b === 'pquit2') { setPaused(false); resetRun(G.modeKind, 1); return; }   // the second tap: it happens
+    if (b === 'pquit') { G.pauseConfirm = PAUSE_CONFIRM_T; AudioKit.sfx('ui'); return; }  // the first: ask
     if (b === 'resume') { if (setPaused(false)) AudioKit.sfx('ui'); }
     else if (b === 'pmute') { AudioKit.musicOn = !AudioKit.musicOn; Store.data.sound = AudioKit.musicOn; Store.save(); AudioKit.sfx('ui'); }
-    else if (b === 'pquit') { setPaused(false); resetRun(G.modeKind, 1); }
+    else G.pauseConfirm = 0;   // a tap that is not the question is an answer of no
     return;
   }
   // the pause control in the top bar, before the item bar and before aiming, so a tap on it can
@@ -2706,7 +2713,13 @@ function frame(ts) {
   if (G.hitStop > 0) { G.hitStop -= dt; render(); requestAnimationFrame(frame); return; }
   // A PAUSED WORLD DOES NOT STEP. The clock keeps running for the renderer (so the card can breathe)
   // but update() is never called and the accumulator is thrown away, so nothing jumps on resume.
-  if (G.paused) { acc = 0; lastT = ts; render(); requestAnimationFrame(frame); return; }
+  if (G.paused) {
+    acc = 0; lastT = ts;
+    // the confirm runs on the renderer's clock, because update() is not stepping: a question that
+    // expires must not be able to wait in the dark
+    if (G.pauseConfirm > 0) G.pauseConfirm = Math.max(0, G.pauseConfirm - dt);
+    render(); requestAnimationFrame(frame); return;
+  }
   acc += dt;
   let guard = 0;
   while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
