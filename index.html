@@ -544,11 +544,13 @@ Art.leftBuilding = (ctx) => {
   winAt(20, 288, 34, 28, false); winAt(86, 400, 34, 28, true);
   // AC unit
   // AC unit
-  ctx.fillStyle = '#dcdcdc'; rr(ctx, 84, 200, 32, 24, 4); ctx.fill();
-  ctx.strokeStyle = '#8f8f8f'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.strokeStyle = '#a8a8a8'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(88, 206 + i * 4.5); ctx.lineTo(112, 206 + i * 4.5); ctx.stroke(); }
-  ctx.fillStyle = '#b8b8b8'; rr(ctx, 88, 220, 24, 3, 1.5); ctx.fill();
+  ctx.fillStyle = '#cfd2d4'; rr(ctx, 84, 200, 34, 24, 3); ctx.fill();
+  ctx.strokeStyle = '#7d8285'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#9aa0a3'; rr(ctx, 87, 203, 28, 8, 2); ctx.fill();
+  ctx.strokeStyle = '#767c80'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(89, 205 + i * 1.5); ctx.lineTo(113, 205 + i * 1.5); ctx.stroke(); }
+  ctx.fillStyle = '#b9bec1'; rr(ctx, 88, 215, 26, 6, 2); ctx.fill();
+  ctx.fillStyle = '#8b9094'; rr(ctx, 118, 214, 4, 10, 1); ctx.fill();
   // satellite dish
   ctx.save(); ctx.translate(120, 150); ctx.rotate(-.5);
   ctx.fillStyle = '#dcdcdc'; ell(ctx, 0, 0, 12, 7.5); ctx.fill();
@@ -614,11 +616,12 @@ Art.rightBuilding = (ctx) => {
   ctx.strokeStyle = 'rgba(90,60,40,.9)'; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.moveTo(247, 286); ctx.lineTo(247, 348); ctx.moveTo(224, 317); ctx.lineTo(270, 317); ctx.stroke();
   // AC + dish on your wall
-  ctx.fillStyle = '#dcdcdc'; rr(ctx, 300, 214, 36, 26, 4); ctx.fill();
-  ctx.strokeStyle = '#8f8f8f'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.strokeStyle = '#a8a8a8'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(304, 221 + i * 5); ctx.lineTo(332, 221 + i * 5); ctx.stroke(); }
-  ctx.fillStyle = '#b8b8b8'; rr(ctx, 306, 236, 24, 3, 1.5); ctx.fill();
+  ctx.fillStyle = '#cfd2d4'; rr(ctx, 298, 212, 38, 26, 3); ctx.fill();
+  ctx.strokeStyle = '#7d8285'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#9aa0a3'; rr(ctx, 301, 215, 32, 9, 2); ctx.fill();
+  ctx.strokeStyle = '#767c80'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(303, 217 + i * 1.5); ctx.lineTo(331, 217 + i * 1.5); ctx.stroke(); }
+  ctx.fillStyle = '#b9bec1'; rr(ctx, 302, 228, 30, 7, 2); ctx.fill();
   // second window with warm light
   ctx.fillStyle = '#332541'; rr(ctx, 292, 292, 40, 46, 4); ctx.fill();
   ctx.strokeStyle = '#8d6040'; ctx.lineWidth = 2.6; ctx.stroke();
@@ -661,6 +664,19 @@ Art.street = (ctx) => {
   ctx.fillStyle = '#4a4a52'; ctx.fillRect(342, 430, 6, 100);
   ctx.fillStyle = '#5c5c66'; rr(ctx, 332, 418, 26, 14, 5); ctx.fill();
   ctx.fillStyle = 'rgba(255,236,160,.95)'; circle(ctx, 345, 430, 5); ctx.fill();
+  // light pool on the pavement
+  const lp = ctx.createRadialGradient(345, 526, 2, 345, 526, 70);
+  lp.addColorStop(0, 'rgba(255,236,160,.22)'); lp.addColorStop(1, 'rgba(255,236,160,0)');
+  ctx.fillStyle = lp; ctx.beginPath(); ctx.ellipse(345, 526, 70, 22, 0, 0, TAU); ctx.fill();
+  // a street cat on the kerb
+  ctx.fillStyle = '#2b2330';
+  ell(ctx, 96, 512, 11, 6); ctx.fill();
+  circle(ctx, 106, 505, 5.5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(103, 501); ctx.lineTo(104, 496); ctx.lineTo(107, 500); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(108, 500); ctx.lineTo(110, 495); ctx.lineTo(111, 501); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2b2330'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(86, 512); ctx.quadraticCurveTo(80, 504, 84, 498); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,226,120,.9)'; circle(ctx, 107.5, 505, 1.1); ctx.fill();
 };
 
 Art.buildBackground = (scale) => {
@@ -796,6 +812,7 @@ function startWave(n) {
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
   G.throws = 0; G.hits = 0; G.regen = 0;
   G.mode = 'play';
+  G.banner = { text: 'الموجة ' + n, sub: G.modeKind === 'challenge' ? 'تحدي: ادّي الجيران درس' : '', t: 0, life: 1.5 };
 }
 
 function playerSpeedMul() { return 1 + (G.up.power || 0) * .07; }
@@ -884,6 +901,9 @@ function hitEnemy(e, p) {
   if (p.stun) { e.stun = Math.max(e.stun, p.stun); popText(e.x, e.y - 100, 'بيضة على وشه!', '#fff6c9', 13); }
   if (p.wet) { e.wet = Math.max(e.wet, p.wet); }
   G.hits++;
+  if (G.t - G.lastHit < 2.6) G.combo++; else G.combo = 1;
+  G.lastHit = G.t;
+  if (G.combo === 3 || G.combo === 5 || G.combo === 8) popText(e.x, e.y - 140, 'تمام! ×' + G.combo, '#8fe0a0', 17);
   burst(p.x, p.y, p.type === 'tomato' ? '#e33b2e' : p.type === 'water' ? '#63c9f0' : p.type === 'egg' ? '#fdf6e6' : '#2f7fd4', 12, 200, 3.4);
   AudioKit.sfx(p.type === 'egg' ? 'egg' : 'splat');
   if (crit) popText(e.x, e.y - 118, 'قاضية!', '#ffd45e', 18);
@@ -987,12 +1007,14 @@ function update(dt) {
       G.hp = Math.min(G.maxHp, G.hp + 12);
       G.coins += reward;
       AudioKit.sfx('win');
+      Store.data.best = Math.max(Store.data.best || 0, G.wave); Store.save();
       G.waveReport.push({ wave: G.wave, hpLeft: Math.round(G.hp), maxHp: G.maxHp, throws: G.throws, hits: G.hits, time: +G.waveTime.toFixed(1), coins: reward });
     }
   }
 }
 
 function updateFx(dt) {
+  if (G.banner) G.banner.t += dt;
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.hitFlash > 0) G.hitFlash -= dt;
   for (const p of G.parts) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .99; }
@@ -1054,8 +1076,17 @@ function toLogical(clientX, clientY) {
 function render() {
   const ctx = View.ctx;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#0d0a14';
+  ctx.fillStyle = '#1b1233';
   ctx.fillRect(0, 0, View.cv.width, View.cv.height);
+  if (View.oy > 1) {
+    const gy = View.oy + H * View.scale;
+    const sg = ctx.createLinearGradient(0, 0, 0, View.oy + 2);
+    sg.addColorStop(0, '#150e2b'); sg.addColorStop(1, '#1d1436');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, View.cv.width, View.oy + 2);
+    ctx.fillStyle = '#3b3b45'; ctx.fillRect(0, gy - 2, View.cv.width, View.cv.height - gy + 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 3 * View.dpr; ctx.setLineDash([16 * View.dpr, 14 * View.dpr]);
+    ctx.beginPath(); ctx.moveTo(0, gy + 24 * View.dpr); ctx.lineTo(View.cv.width, gy + 24 * View.dpr); ctx.stroke(); ctx.setLineDash([]);
+  }
   ctx.setTransform(View.scale, 0, 0, View.scale, View.ox, View.oy);
   const sh = G.shake;
   if (sh > 0) ctx.translate(rand(sh, -sh) * .5, rand(sh, -sh) * .5);
@@ -1097,6 +1128,11 @@ function render() {
   // hit flash
   if (G.hitFlash > 0) { ctx.fillStyle = `rgba(255,60,40,${G.hitFlash * .5})`; ctx.fillRect(0, 0, W, H); }
 
+  if (G.banner && G.banner.t < G.banner.life) drawBanner(ctx);
+  // vignette for depth
+  const vg = ctx.createRadialGradient(W / 2, H * .45, H * .28, W / 2, H * .45, H * .78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,6,24,.42)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
 }
@@ -1272,6 +1308,20 @@ function drawHUD(ctx) {
   if (G.wave === 1 && G.throws < 2 && G.mode === 'play') {
     text(ctx, 'اسحب في اتجاه الجيران وسيب', W / 2, H - 96, 12, '#fff6d0');
   }
+}
+
+function drawBanner(ctx) {
+  const b = G.banner, k = b.t / b.life;
+  const a = k < .18 ? k / .18 : k > .78 ? (1 - k) / .22 : 1;
+  ctx.globalAlpha = Math.max(0, a);
+  const sc = 1 + (1 - Math.min(1, k * 4)) * .25;
+  ctx.save(); ctx.translate(W / 2, 250); ctx.scale(sc, sc);
+  ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, -104, -30, 208, 60, 14); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.8)'; ctx.lineWidth = 2.4; ctx.stroke();
+  text(ctx, b.text, 0, -2, 26, '#ffd45e');
+  if (b.sub) text(ctx, b.sub, 0, 20, 11, '#ffe9c0');
+  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 
 // ---------------- screens ----------------
