@@ -3014,7 +3014,8 @@ window.__TEST = {
 };
 // two readers, two channels: the pill is for the eye, window.BUILD is for a harness that reads the
 // page without looking at it. A build that cannot be read is a build that cannot be attributed.
-try { window.BUILD = BUILD; } catch (e) { }
+try { window.BUILD = BUILD;
+window.FINGERPRINT="47072ea3"; } catch (e) { }
 try { console.log('%c حرب البلكونات ', 'background:#e2412f;color:#fff;font-weight:700', BUILD); } catch (e) { }
 
 'use strict';
