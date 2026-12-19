@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r10 · 03:50";
+const BUILD = "r11 · 03:51";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1051,8 +1051,9 @@ function update(dt) {
     if (p.x < -60 || p.x > W + 60 || p.y > H + 60) p.dead = true;
     if (p.from === 'you' && p.dead && !p.hit && !p.said) {
       p.said = true;
-      const mx = clamp(p.x, 34, W - 34);
-      const my = mx > 240 ? Math.min(clamp(p.y, 70, 500), 372) : clamp(p.y, 70, 500);
+      let mx = clamp(p.x, 34, W - 34), my = clamp(p.y, 70, 500);
+      // keep the miss word away from the player's own «أنت» tag
+      if (Math.hypot(mx - Art.YOU.x, my - (Art.YOU.y - 84)) < 82) { mx = Math.max(46, mx - 84); my = Math.min(500, my + 46); }
       popText(mx, my, 'بعيد', '#ffb3a0', 13);
       burst(clamp(p.x, 8, W - 8), clamp(p.y, 60, 516), '#c8b79c', 7, 110, 2.8);
     }
