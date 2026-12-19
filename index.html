@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r52 · 09:47";
+const BUILD = "r53 · 10:00";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1901,10 +1901,18 @@ function drawEnemy(ctx, e) {
   const hpFrac = clamp(e.hp / e.maxHp, 0, 1);
   ctx.fillStyle = hpFrac > .5 ? '#57c96a' : hpFrac > .25 ? '#f2c04c' : '#e2412f';
   rr(ctx, bx, by, bw * hpFrac, bh, 2.5); ctx.fill();
-  // name tag
-  ctx.globalAlpha = .95;
-  text(ctx, e.short, e.x, by - 9, 9.5, '#ffe9c0', 'center', '700');
-  ctx.globalAlpha = 1;
+  // name tag — never inside the banner. The announcement names the newcomer, so a tag drawn under
+  // it is the announcement covering the thing it announces. Measured against the banner's own rect
+  // (which grows 25% as it pops in), not guessed from a y value.
+  const ty = by - 9, br = bannerRect();
+  ctx.font = FONT(9.5, '700');
+  const tw = ctx.measureText(e.short).width;
+  const hidden = br && e.x + tw / 2 > br.x && e.x - tw / 2 < br.x + br.w && ty + 7 > br.y && ty - 7 < br.y + br.h;
+  if (!hidden) {
+    ctx.globalAlpha = .95;
+    text(ctx, e.short, e.x, ty, 9.5, '#ffe9c0', 'center', '700');
+    ctx.globalAlpha = 1;
+  }
   // windup telegraph
   if (e.wind > 0 && e.flash <= 0) {
     ctx.strokeStyle = 'rgba(255,90,70,' + (.35 + .5 * Math.abs(Math.sin(t * 18))) + ')';
@@ -2125,19 +2133,39 @@ function drawTutorial(ctx) {
   ctx.globalAlpha = 1;
 }
 
+// THE BANNER HAS A RESERVED BAND, NOT A GOOD POSITION.
+// At y=148 it sat in "the empty sky" — but the sky is not empty: the top balcony's head starts at
+// 252 - 124*.72 = 162.7 and its name tag at 153.7, so the pill (bottom edge 178) was over both.
+// The announcement was covering the enemy it named. The band that is actually free is bounded by the
+// HUD above and the top balcony's name tag below, so it is derived from them, not chosen:
+//   81 (streak chip bottom) .. 141.4 (top balcony's name tag when a boss stands there) = 60.4 px
+// A 46px pill popped to 1.12x is 51.5 px, which fits with ~4.4 px either side at every frame of the pop.
+// Move a HUD element or a balcony and the banner moves with them.
+const HUD_BOTTOM = 81;
+const TOP_TAG_TOP = Art.SLOTS[0].y - 124 * Art.SLOTS[0].s * 1.06 - 9 - 7;   // 1.06 = the boss on that slot
+const BANNER_Y = (HUD_BOTTOM + TOP_TAG_TOP) / 2, BANNER_H = 46, BANNER_POP = 1.12;
+
+// the banner's footprint this frame, including the pop-in scale and a small margin
+function bannerRect() {
+  const b = G.banner;
+  if (!b || G.mode === 'menu' || b.t >= b.life) return null;
+  const k = b.t / b.life;
+  const sc = 1 + (1 - Math.min(1, k * 4)) * (BANNER_POP - 1);
+  return { x: W / 2 - 104 * sc - 3, y: BANNER_Y - BANNER_H / 2 * sc - 3, w: 208 * sc + 6, h: BANNER_H * sc + 6 };
+}
+
 function drawBanner(ctx) {
   const b = G.banner, k = b.t / b.life;
   const a = k < .18 ? k / .18 : k > .78 ? (1 - k) / .22 : 1;
   ctx.globalAlpha = Math.max(0, a);
-  const sc = 1 + (1 - Math.min(1, k * 4)) * .25;
-  // HIGH, NOT IN THE MIDDLE. At y=250 the banner sat on the enemies it was introducing: «على الخط:
-  // العم سيد» covered العم سيد's own name tag, so the announcement hid the thing it announced.
-  // At 148 it sits in the empty sky above every balcony, clear of the HUD and of the aim area.
-  ctx.save(); ctx.translate(W / 2, 148); ctx.scale(sc, sc);
-  ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, -104, -30, 208, 60, 14); ctx.fill();
+  const sc = 1 + (1 - Math.min(1, k * 4)) * (BANNER_POP - 1);
+  // In the reserved band above the top balcony's head and below the HUD (see BANNER_Y): the
+  // announcement is allowed to be loud, never to stand in front of the enemy it is announcing.
+  ctx.save(); ctx.translate(W / 2, BANNER_Y); ctx.scale(sc, sc);
+  ctx.fillStyle = 'rgba(18,10,24,.82)'; rr(ctx, -104, -BANNER_H / 2, 208, BANNER_H, 13); ctx.fill();
   ctx.strokeStyle = 'rgba(255,212,94,.8)'; ctx.lineWidth = 2.4; ctx.stroke();
-  text(ctx, b.text, 0, -2, 26, '#ffd45e');
-  if (b.sub) text(ctx, b.sub, 0, 20, 11, '#ffe9c0');
+  text(ctx, b.text, 0, -3, 22, '#ffd45e');
+  if (b.sub) text(ctx, b.sub, 0, 15, 10.5, '#ffe9c0');
   ctx.restore();
   ctx.globalAlpha = 1;
 }
