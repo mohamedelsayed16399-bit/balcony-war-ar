@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r96 · 17:14 · ca2869b6";
+const BUILD = "r101 · 18:53 · 7e7319b7";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -2254,6 +2254,31 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
     if (y > 566 || x < 6 || x > W - 6) break;
   }
   const snapped = !!snapId;
+  // THE THING THAT FOLLOWS THE FINGER. Measured on the live build: across a right-drag the angle moved
+  // -152° → -45° (exactly the finger), but the landing marker read 121 → 96 → 119 → 286 → 354, because it is
+  // the predicted IMPACT point — clipped by the balcony and snapped by the assist. A player watching that
+  // marker sees the cursor jump and go backwards and says «مش عارف أتحكم». So the drag gets its own indicator
+  // at the thrower that turns with the finger and does nothing else: a chevron on a stub. The impact marker
+  // stays, dimmer, as information rather than as the control.
+  const tipX = Art.ORIGIN.x + Math.cos(a) * 58, tipY = Art.ORIGIN.y + Math.sin(a) * 58;
+  ctx.save();
+  ctx.globalAlpha = .7 + .3 * alpha;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // dark under-stroke first: the chevron crosses walls, rails and the player's own arm, and a pale line on a
+  // pale wall is not a control
+  const stub = (w, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(Art.ORIGIN.x + Math.cos(a) * 18, Art.ORIGIN.y + Math.sin(a) * 18);
+    ctx.lineTo(tipX, tipY); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tipX + Math.cos(a - 2.5) * 13, tipY + Math.sin(a - 2.5) * 13);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(tipX + Math.cos(a + 2.5) * 13, tipY + Math.sin(a + 2.5) * 13);
+    ctx.stroke();
+  };
+  stub(8.5, 'rgba(26,12,18,.72)');
+  stub(4.5, snapped ? 'rgba(143,240,168,.98)' : 'rgba(255,243,196,.98)');
+  ctx.restore();
   pts.forEach((p, i) => {
     const k = i / pts.length;
     ctx.globalAlpha = (1 - k * .45) * alpha;
@@ -2274,11 +2299,11 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
     }
     ctx.closePath(); ctx.fill();
   } else if (last && !snapped) {
-    ctx.strokeStyle = 'rgba(255,243,196,.9)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,243,196,.55)'; ctx.lineWidth = 1.6;
     const ly = Math.min(last.y, 560);
-    circle(ctx, last.x, ly, 9); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(last.x - 13, ly); ctx.lineTo(last.x + 13, ly); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(last.x, ly - 13); ctx.lineTo(last.x, ly + 13); ctx.stroke();
+    circle(ctx, last.x, ly, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x - 10, ly); ctx.lineTo(last.x + 10, ly); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(last.x, ly - 10); ctx.lineTo(last.x, ly + 10); ctx.stroke();
   }
   ctx.globalAlpha = 1;
 }
