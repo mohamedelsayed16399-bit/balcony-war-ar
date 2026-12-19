@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r67 · 12:29";
+const BUILD = "r68 · 12:38";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1265,7 +1265,27 @@ function playerThrow(vx, vy) {
   G.ammo[type]--; G.cd[type] = ITEMS[type].cd; G.throws++;
   throwItem(type, vx, vy, 'you');
   AudioKit.sfx('throw');
+  // THE EMPTY CARD IS NOT A CHOICE. Throwing your last tomato used to leave an empty item selected, so
+  // the next drag threw nothing and said «خلصت!» — the game kept you holding a card it knew was spent.
+  // The selection moves to the next item you can actually throw, and says which one ran out, so the
+  // hand, the yellow card and the tag all agree on the next drag.
+  if (G.ammo[type] <= 0) autoSelectAfterEmpty(type);
   return true;
+}
+
+// next in the tray with ammo, wrapping; if every counter is empty nothing moves — an empty tray is a
+// real state and switching to another empty card would be a lie
+function autoSelectAfterEmpty(spent) {
+  const i0 = ITEM_ORDER.indexOf(spent);
+  for (let k = 1; k <= ITEM_ORDER.length; k++) {
+    const k2 = ITEM_ORDER[(i0 + k) % ITEM_ORDER.length];
+    if ((G.ammo[k2] || 0) > 0) {
+      G.sel = k2; G.tagT = 2.6;
+      popText(W / 2, H - 78, ITEMS[spent].name + ' خلصت', '#ffd45e', 13, true);
+      return k2;
+    }
+  }
+  return null;
 }
 
 function enemyThrow(e) {
