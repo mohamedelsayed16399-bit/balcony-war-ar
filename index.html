@@ -1134,6 +1134,7 @@ function render() {
   drawCracks(ctx);
   Art.yourRail(ctx);
   if (G.aiming && G.mode === 'play') drawAimArc(ctx);
+  if (G.tut && G.mode === 'play' && G.throws === 0 && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
 
   // coins flying to the counter
   for (const f of (G.flyers || [])) {
@@ -1364,6 +1365,31 @@ function drawHUD(ctx) {
   }
 }
 
+function drawTutorial(ctx) {
+  const cyc = (G.t % 3.2) / 3.2;
+  const k = cyc < .55 ? cyc / .55 : 1;
+  const ox = Art.ORIGIN.x, oy = Art.ORIGIN.y;
+  const tx = 118, ty = 340;
+  const hx = lerp(ox, tx, k), hy = lerp(oy, ty, k);
+  const fade = cyc < .75 ? 1 : Math.max(0, 1 - (cyc - .75) / .25);
+  ctx.save();
+  ctx.globalAlpha = .95 * fade;
+  // dashed guide
+  ctx.strokeStyle = 'rgba(255,243,196,.75)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(hx, hy); ctx.stroke(); ctx.setLineDash([]);
+  // finger
+  ctx.fillStyle = 'rgba(255,255,255,.30)'; circle(ctx, hx, hy, 22); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6;
+  circle(ctx, hx, hy, 12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2a1a16'; circle(ctx, hx, hy, 4.5); ctx.fill();
+  // label on a pill
+  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 150, oy - 86, 200, 26, 13); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,94,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+  text(ctx, 'اسحب من هنا لِحد الجيران وسيب', ox - 50, oy - 73, 12, '#fff6d0');
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
 function drawBanner(ctx) {
   const b = G.banner, k = b.t / b.life;
   const a = k < .18 ? k / .18 : k > .78 ? (1 - k) / .22 : 1;
@@ -1565,7 +1591,8 @@ function onUp(p) {
   const it = ITEMS[G.sel];
   const speed = it.speed * playerSpeedMul() * (.38 + .62 * G.aiming.power);
   const a = G.aiming.angle;
-  playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
+  const threw = playerThrow(Math.cos(a) * speed, Math.sin(a) * speed);
+  if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
   G.aiming = null;
 }
 
@@ -1599,6 +1626,7 @@ function boot() {
   G.up = Store.data.up;
   initCanvas();
   bindInput();
+  G.tut = !Store.data.tut;
   menuCast();
   requestAnimationFrame(frame);
 }
@@ -1699,6 +1727,7 @@ function simulate(opts) {
 window.__BW = {
   G, View, simulate, ITEMS, ENEMIES, waveDef,
   start(wave, kind) { G.up = { power: 0, ammo: 0, hp: 0, crit: 0 }; resetRun(kind || 'camp', wave || 1); },
+  tick(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) update(STEP); },
   advance(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) { if (G.mode === 'play') BOT.step(); update(STEP); } },
   aimAt(x, y) { const dx = x - Art.ORIGIN.x, dy = y - Art.ORIGIN.y; G.aiming = { angle: Math.atan2(dy, dx), power: clamp(Math.hypot(dx, dy) / 150, .2, 1) }; },
   state() { return { mode: G.mode, wave: G.wave, hp: G.hp, enemies: G.enemies.map(e => ({ name: e.short, hp: Math.round(e.hp), alive: e.alive })), shots: G.shots.length, throws: G.throws, hits: G.hits }; },
