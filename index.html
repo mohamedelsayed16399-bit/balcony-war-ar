@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r114 · 10:35 · web-upload";
+const BUILD = "r115 · 11:15 · web-upload";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1429,7 +1429,7 @@ function startWave(n) {
   const ammoBonus = ammoBonusAt(G.up.ammo || 0);
   G.maxAmmo = {};
   ITEM_ORDER.forEach(k => { G.maxAmmo[k] = Math.round(ITEMS[k].ammo * ammoBonus); G.ammo[k] = G.maxAmmo[k]; G.cd[k] = 0; });
-  G.throws = 0; G.hits = 0; G.regen = 0;
+  G.throws = 0; G.hits = 0; G.regen = 0; G.aimCache = {};
   G.tagT = 2.6;   // say what the item in your hand is for, every wave
   G.arrowT = 1.8;
   G.mode = 'play';
@@ -1547,7 +1547,8 @@ function throwItem(type, vx, vy, from) {
     type, x: from === 'you' ? Art.ORIGIN.x : 0, y: from === 'you' ? Art.ORIGIN.y : 0, vx, vy,
     r: it.r, dmg: it.dmg, grav: GRAV * it.grav, from,
     rot: 0, vr: rand(9, -9), splash: it.splash || 0, splashDmg: it.splashDmg || 0,
-    stun: it.stun || 0, wet: it.wet || 0, bounce: it.bounce || 0, dead: false, life: 0, trail: [], boost
+    stun: it.stun || 0, wet: it.wet || 0, bounce: it.bounce || 0, dead: false, life: 0, trail: [], boost,
+    a0: Math.atan2(vy, vx)
   };
   G.shots.push(p);
   return p;
@@ -1779,7 +1780,7 @@ function update(dt) {
       let mx = clamp(p.x, 34, W - 34), my = clamp(p.y, 70, 500);
       // keep the miss word away from the player's own «أنت» tag
       if (Math.hypot(mx - Art.YOU.x, my - (Art.YOU.y - 84)) < 82) { mx = Math.max(46, mx - 84); my = Math.min(500, my + 46); }
-      popText(mx, my, 'بعيد', '#fff2e8', 15, true);
+      popText(mx, my, missWord(p), '#fff2e8', 15, true);
       burst(clamp(p.x, 8, W - 8), clamp(p.y, 60, 516), '#c8b79c', 7, 110, 2.8);
     }
   }
@@ -1807,6 +1808,21 @@ function update(dt) {
       G.waveReport.push({ wave: G.wave, hpLeft: Math.round(G.hp), maxHp: G.maxHp, throws: G.throws, hits: G.hits, time: +G.waveTime.toFixed(1), coins: reward });
     }
   }
+}
+
+// «بعيد» IS THE WRONG WORD WHEN THE THROW WAS TOO HARD. The low balcony is 226 px from the thrower and
+// it is reachable — at power .35-.52. A full drag sails over it, and the game answered «بعيد», which
+// reads as «you cannot reach that», on a target a softer throw lands on. Measured on r114: four throws,
+// four «بعيد», 49 health lost, and nothing said the word was about strength rather than distance.
+function missWord(p) {
+  const it = ITEMS[p.type];
+  if (typeof p.a0 === 'number') {
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      for (let pw = .18; pw <= 1.0001; pw += .04) if (hitPath(p.a0, throwSpeed(it, pw), e, it)) return 'أهون';
+    }
+  }
+  return 'بعيد';
 }
 
 function updateFx(dt) {
@@ -2301,7 +2317,10 @@ function drawEnemy(ctx, e) {
     if (e.koT > 1.4) return;
     const k = Math.min(1, e.koT / 1.1);
     ctx.save();
-    ctx.globalAlpha = 1 - Math.max(0, (e.koT - .9) / .5);
+    // A CORPSE HAS TO STOP LOOKING ALIVE. It faded only in its last half second, so for 0.9 s it stood
+    // there opaque and a player read it as a live enemy with the counter already one behind. The fade
+    // starts at 0.4 s now, which is the moment the fall is over and the body is only waiting to go.
+    ctx.globalAlpha = 1 - Math.max(0, (e.koT - .4) / 1);
     ctx.translate(e.x + k * 18, e.y + k * 26);
     ctx.rotate(k * 1.5);
     const fn = Art[ENEMY_DRAW[e.type]];
@@ -3203,9 +3222,34 @@ function clampAngle(angle) {
   return angle;
 }
 // the one place an aim is built, whether it came from a finger or from S.input
-function aimFrom(angle, power) {
-  const snap = aimAssist(angle, power);
-  G.aiming = { angle: snap.angle, power, snap: snap.id, snapDist: snap.dist };
+function aimFrom(rawAngle, power) {
+  // THE ASSIST SEES THE FINGER'S OWN DIRECTION, NOT THE CLAMPED ONE. clampAngle folds every downward
+  // drag to «flat left», and the assist measured its .30 rad window against the folded angle: the low
+  // balcony (slot 2, 17° BELOW the thrower) came out 0.36 rad away from its own direction, so the assist
+  // never even considered it. Measured on r114: pointing straight at it and dragging got no snap at any
+  // strength, and four throws in a row sailed over it while it kept throwing back.
+  const snap = aimAssist(rawAngle, power);
+  G.aiming = { angle: snap.id ? snap.angle : clampAngle(rawAngle), power: snap.power, snap: snap.id, snapDist: snap.dist };
+}
+// shortest distance between two angles, in radians
+function angDiff(a, b) { let d = Math.abs(a - b) % TAU; return d > Math.PI ? TAU - d : d; }
+// THE ANGLES A THROW OF SPEED s NEEDS TO PASS THROUGH A POINT, solved rather than searched.
+// y = x tanθ + g x²/(2 s² cos²θ) is a quadratic in u = tanθ, so each strength has at most two shots
+// through a target (the flat one and the lob). solveShot() sweeps 160 angles to find one of them; this
+// returns both in closed form, which is what makes a search across STRENGTHS affordable at all.
+function solveAngles(dx, dy, s, g) {
+  const A = g * dx * dx / (2 * s * s);
+  const disc = dx * dx - 4 * A * (A - dy);
+  if (!(disc >= 0)) return [];
+  const r = Math.sqrt(disc), out = [];
+  for (const u of [(-dx + r) / (2 * A), (-dx - r) / (2 * A)]) {
+    if (!isFinite(u)) continue;
+    let a = Math.atan(u) + (dx < 0 ? Math.PI : 0);
+    while (a > Math.PI) a -= TAU;
+    while (a <= -Math.PI) a += TAU;
+    out.push(a);
+  }
+  return out;
 }
 // THE DRAG IS MEASURED FROM WHERE THE THUMB LANDED, NOT FROM THE THROWER.
 // It used to be atan2(finger - Art.ORIGIN), and the thrower sits at (286,388) while the player's body is
@@ -3221,41 +3265,89 @@ function updateAim(p) {
   const dx = p.x - ax, dy = p.y - ay;
   const d = Math.hypot(dx, dy);
   if (d < 6) return;                       // a touch is not yet a direction
-  aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(d / 120, .18, 1));
+  aimFrom(Math.atan2(dy, dx), clamp(d / 120, .18, 1));
 }
 
+// does a throw at this angle and speed actually damage this enemy? Same gravity, same hit circle, same
+// death lines as update() — the assist and the fight read one function, so a green ring cannot lie.
+function hitPath(a, s, e, it) {
+  const g = GRAV * it.grav;
+  let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(a) * s, vy = Math.sin(a) * s, bounce = it.bounce || 0;
+  // THE SAME STEP THE GAME TAKES. .016 is not 1/60: over a two-second lob the difference is four
+  // percent of every step, and the assist locked shots that landed in its own model and missed in
+  // update(). A model that steps differently from the thing it models is a model that lies at the edges.
+  for (let i = 0; i < 230; i++) {
+    vy += g * (1 / 60); x += vx * (1 / 60); y += vy * (1 / 60);
+    // A BODY IN THE WAY IS NOT A HIT ON THE TARGET. update() walks G.enemies in order and the first
+    // circle the throw touches takes it, so a lob that clears the low balcony and lands on it from above
+    // was reported as «hits» while it really landed on the neighbour above — measured on r115's first
+    // cut: the assist locked a full-drag lob at the low balcony and the throw took health off العم سيد.
+    for (const o of G.enemies) {
+      if (!o.alive) continue;
+      if (dist(x, y, o.x, o.y - 52 * o.s) < 28 * o.s + it.r) return o === e;
+    }
+    if (bounce && x > W - 4 && vx > 0) { vx *= -.55; bounce--; }
+    if (y > 520 && x < 250) return false;
+    if (y > 566 || x < 4 || x > W - 4) return false;
+  }
+  return false;
+}
+const AIM_OFFSETS = [0, .02, -.02, .04, -.04, .07, -.07, .1, -.1];
+// THE STRENGTH THE PLAYER IS HOLDING COMES FIRST: if it can land, the assist only corrects the angle,
+// so «قوة الرمية» keeps meaning what it says and a full drag is never silently made softer.
+function solveAtStrength(e, it, power) {
+  const speed = throwSpeed(it, power);
+  const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, e.x, e.y - 52 * e.s, speed);
+  if (!sol) return null;
+  for (const da of AIM_OFFSETS) if (hitPath(sol.a + da, speed, e, it)) return { angle: sol.a + da, power };
+  return null;
+}
+// ...AND ONLY WHEN IT CANNOT LAND DOES THE ASSIST LOOK FOR A STRENGTH THAT DOES. The low balcony sits
+// below the thrower, so the shot that lands on it is a SHORT one: measured on r114, tomato needs power
+// .35-.52 there and a full drag passes over it (12.8% of the control grid lands, 0% of it at full drag).
+// The game's own bot has always searched strength for every target; a player holding a finger did not,
+// and nothing on screen said which drag would reach. Nearest strength to the one held wins.
+function nearestStrength(e, it, power) {
+  for (let d = .04; d <= .84; d += .04) {
+    for (const p of [power - d, power + d]) {
+      if (p < .18 || p > 1) continue;
+      const s = throwSpeed(it, p);
+      for (const a of solveAngles(e.x - Art.ORIGIN.x, e.y - 52 * e.s - Art.ORIGIN.y, s, GRAV * it.grav)) {
+        for (const da of AIM_OFFSETS) {
+          const ang = a + da;
+          if (ang < -Math.PI + .06 || ang > -.06) continue;   // only what a finger can produce
+          if (hitPath(ang, s, e, it)) return { angle: ang, power: p };
+        }
+      }
+    }
+  }
+  return null;
+}
+// one lookup per (enemy, item, held strength) per wave: the search above costs a few thousand steps and
+// this runs on every pointer move.
+function aimSolution(e, it, power) {
+  const key = e.id + '|' + G.sel + '|' + Math.round(power * 20);
+  const cache = G.aimCache || (G.aimCache = {});
+  if (key in cache) return cache[key];
+  const found = solveAtStrength(e, it, power) || nearestStrength(e, it, power);
+  cache[key] = found;
+  return found;
+}
 // aim assist: if the drag points near a neighbour, solve the shot exactly and
 // only lock when the solved path really hits — a green ring always means a hit
 function aimAssist(angle, power) {
   const it = ITEMS[G.sel];
-  const speed = throwSpeed(it, power);
-  const g = GRAV * it.grav;
-  const hitsWith = (a, e) => {
-    let x = Art.ORIGIN.x, y = Art.ORIGIN.y, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
-    for (let i = 0; i < 220; i++) {
-      vy += g * .016; x += vx * .016; y += vy * .016;
-      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) return true;
-      if (y > 520 && x < 250) return false;
-      if (y > 566 || x < 4 || x > W - 4) return false;
-    }
-    return false;
-  };
   let best = null;
   for (const e of G.enemies) {
     if (!e.alive) continue;
     const cx = e.x, cy = e.y - 52 * e.s;
-    let d = Math.abs(Math.atan2(cy - Art.ORIGIN.y, cx - Art.ORIGIN.x) - angle);
-    if (d > Math.PI) d = TAU - d;
+    const d = angDiff(angle, Math.atan2(cy - Art.ORIGIN.y, cx - Art.ORIGIN.x));
     if (d > .30) continue;
-    const sol = solveShot(Art.ORIGIN.x, Art.ORIGIN.y, cx, cy, speed);
-    if (!sol) continue;
-    for (const da of [0, .02, -.02, .04, -.04, .07, -.07, .1, -.1]) {
-      const a = sol.a + da;
-      if (hitsWith(a, e)) { if (!best || d < best.d) best = { id: e.id, d, a }; break; }
-    }
+    const found = aimSolution(e, it, power);
+    if (found && (!best || d < best.d)) best = { id: e.id, d, a: found.angle, power: found.power };
   }
-  if (!best) return { angle, id: null, dist: 999 };
-  return { angle: best.a, id: best.id, dist: 0 };
+  if (!best) return { angle, id: null, dist: 999, power };
+  return { angle: best.a, id: best.id, dist: 0, power: best.power };
 }
 
 function onMove(p) { if (dragging) updateAim(p); }
@@ -3272,7 +3364,7 @@ function onUp(p) {
   if (!G.aiming && p) {
     const dx = p.x - Art.ORIGIN.x, dy = p.y - Art.ORIGIN.y;
     const d = Math.hypot(dx, dy);
-    if (d > 6) aimFrom(clampAngle(Math.atan2(dy, dx)), clamp(d / 150, .18, 1));
+    if (d > 6) aimFrom(Math.atan2(dy, dx), clamp(d / 150, .18, 1));
   }
   releaseThrow();
 }
@@ -3351,7 +3443,7 @@ function applyInput() {
   const I = S.input;
   if (!I || !I.active || G.mode !== 'play') return;
   if (I.select !== null && I.select !== undefined) { selectItem(I.select | 0); I.select = null; }
-  if (typeof I.angle === 'number' && isFinite(I.angle)) aimFrom(clampAngle(I.angle), clamp(I.power, .18, 1));
+  if (typeof I.angle === 'number' && isFinite(I.angle)) aimFrom(I.angle, clamp(I.power, .18, 1));
   if (I.release) { I.release = false; releaseThrow(); }
 }
 
