@@ -2,7 +2,7 @@
 // margin. Measured on the rendered canvas: find each panel's own dark rectangle and compare its outer edges.
 // Usage: node qa/tools/gridcheck.js [url]
 const cdp = require('./cdp');
-const URL = process.argv[2] || PAGE(?seed=2';
+const URL = process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html') + '?seed=2');
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

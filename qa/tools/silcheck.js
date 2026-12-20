@@ -3,7 +3,7 @@
 // single blob from the shoulders down. This check fails if that comes back.
 // Usage: node qa/tools/silcheck.js [url]     (default: local dist)
 const cdp = require('./cdp');
-const URL = process.argv[2] || PAGE(?seed=2';
+const URL = process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html') + '?seed=2');
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

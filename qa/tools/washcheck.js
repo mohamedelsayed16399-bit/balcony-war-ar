@@ -3,7 +3,7 @@
 // 25% of the 0-255 range. A synthetic negative control (same colour as the wall) proves the measurement can fail.
 // Usage: node qa/tools/washcheck.js [url]
 const cdp = require('./cdp');
-const URL = process.argv[2] || PAGE(?seed=2';
+const URL = process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html') + '?seed=2');
 const FLOOR = 0.25;
 (async () => {
   await cdp.launch(URL, 360, 800);

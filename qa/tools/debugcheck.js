@@ -3,7 +3,7 @@
 // "absent" alone passes for a build that never draws it at all.
 // Usage: node qa/tools/debugcheck.js [baseUrl]
 const cdp = require('./cdp');
-const BASE = (process.argv[2] || PAGE(').replace(/\?.*$/, '');
+const BASE = (process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html'))).replace(/\?.*$/, '');
 // the stamp sits bottom-right; count non-background pixels in its corner box
 // the canvas backing store is 720x1600 device px for a 360x800 CSS viewport; the stamp lives in the bottom-right
 // corner, so measure that corner in DEVICE pixels and do not go through the render transform at all.

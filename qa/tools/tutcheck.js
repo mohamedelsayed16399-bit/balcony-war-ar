@@ -2,7 +2,7 @@
 // after it, and it must not come back in the same run. Measured as bright text pixels in the bar's own band.
 // Usage: node qa/tools/tutcheck.js [url]
 const cdp = require('./cdp');
-const URL = process.argv[2] || PAGE(?seed=2';
+const URL = process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html') + '?seed=2');
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

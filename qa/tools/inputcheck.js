@@ -4,7 +4,7 @@
 // in the wild), (3) a tap control, and (4) a CONTROL ARM that puts the old assign-only logic back and must fail.
 // Usage: node qa/tools/inputcheck.js [url]
 const cdp = require('./cdp');
-const URL = process.argv[2] || PAGE(?seed=2';
+const URL = process.argv[2] || ('file://' + require('path').resolve(__dirname, '../../index.html') + '?seed=2');
 const state = `JSON.stringify({ dragging: (typeof dragging!=='undefined'?!!dragging:null), aiming: !!(G.aiming), paused: !!G.paused, sel: G.sel, mode: G.mode })`;
 const down = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); };
 const move = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }); };
