@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r113 · 23:18 · 1bad3932";
+const BUILD = "r114 · 10:35 · web-upload";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -1376,6 +1376,10 @@ function resetRun(kind, wave) {
   // throwing anything, and a drag that was live when the wave ended came back as a held aim and a
   // leftover shake. Cleared here, in the one place a run begins.
   G.combo = 0; G.lastHit = -9; G.shake = 0; G.flash = 0; G.hitFlash = 0; G.slowmo = 0;
+  // the drag cue belongs to the SESSION, not to the run: a player who has thrown once has learned the
+  // gesture, and a cue that returns on every wave gets in the way of the game it is teaching. The
+  // «that was a tap, not a drag» nudge is the exception — it fires whenever a tap is refused, forever.
+  G.tapNudge = 0;
   G.paused = false;   // a run never starts frozen, whatever the last one ended in
   G.recordThisRun = false;
   resetInputState();
@@ -1384,7 +1388,7 @@ function resetRun(kind, wave) {
 
 function menuCast() {
   G.mode = 'menu';
-  G.buttons = [];
+  hitScreen('menu');
   G.enemies = [];
   [['umm', 0], ['sayed', 1]].forEach(([type, slot]) => {
     const base = ENEMIES[type], sl = Art.SLOTS[slot];
@@ -1812,6 +1816,7 @@ function updateFx(dt) {
   if (G.hurtT > 0) G.hurtT = Math.max(0, G.hurtT - dt);
   if (G.lastArc) { G.lastArc.t += dt; if (G.lastArc.t > .55) G.lastArc = null; }
   if (G.tagT > 0) G.tagT = Math.max(0, G.tagT - dt);
+  if (G.tapNudge > 0) G.tapNudge = Math.max(0, G.tapNudge - dt);
   if (G.flyers && G.flyers.length) {
     for (const f of G.flyers) f.t += dt * 1.7;
     G.flyers = G.flyers.filter(f => f.t < 1);
@@ -1867,7 +1872,7 @@ function buyUpgrade(key) {
 
 'use strict';
 // ================= حرب البلكونات — rendering =================
-const View = { cv: null, ctx: null, dpr: 1, scale: 1, ox: 0, oy: 0, bg: null, bgScale: 2 };
+const View = { cv: null, ctx: null, dpr: 1, scale: 1, ox: 0, oy: 0, bg: null, bgScale: 2, box: null };
 
 function initCanvas() {
   View.cv = document.getElementById('game');
@@ -1875,27 +1880,71 @@ function initCanvas() {
   View.dpr = Math.min(2, window.devicePixelRatio || 1);
   resize();
   window.addEventListener('resize', resize);
+  // THE VISUAL VIEWPORT IS NOT THE LAYOUT VIEWPORT. On a phone the URL bar collapses without a window
+  // resize on some browsers, and the box the canvas actually occupies moves under it. Every event that
+  // can move the box re-derives the transform from the box.
+  try { if (window.visualViewport) { window.visualViewport.addEventListener('resize', resize); window.visualViewport.addEventListener('scroll', resize); } } catch (e) { }
   View.bg = Art.buildBackground(View.bgScale);
 }
+
+// ONE TRANSFORM, DERIVED FROM THE BOX THE CANVAS ACTUALLY OCCUPIES.
+// Draw and hit test used to read the same three fields (scale/ox/oy) but only resize() ever wrote them,
+// and resize() computed them from window.innerWidth/innerHeight. So the two agreed exactly as long as the
+// canvas's on-screen box stayed the size resize() had assumed. Anything that moves the box without a
+// resize event — a wrapper that scales the page, a browser zoom, a visual viewport that shifts under the
+// layout viewport, an embedded preview — leaves innerWidth alone, and from then on the rectangle a player
+// sees and the rectangle a tap is tested against are two different rectangles. Both sides now come through
+// this function, from getBoundingClientRect(), so there is one transform and no second opinion.
+const SAFE_TOP = 48, SAFE_BOTTOM = 48;   // the Android gesture bar owns the bottom strip of the screen
+function computeView(w, h, dpr) {
+  // THE PLAY AREA IS NOT ALLOWED TO REACH THE SYSTEM BARS. The tray sits 8 game px off the bottom of the
+  // play area, which is 8 px off the bottom of the SCREEN on a viewport 640 tall — under the gesture bar,
+  // where a tap belongs to the system and not to the game. The area is scaled to fit inside the viewport
+  // minus both bars, so the letterbox a control stands in is never thinner than 48 px. On the phones this
+  // is built for (360x800 and up) the width is the limit and nothing moves: s stays 1.
+  const fitW = w / W, fitH = Math.max(1, h - SAFE_TOP - SAFE_BOTTOM) / H;
+  const s = Math.min(fitW, fitH);
+  return { s: s, scale: s * dpr, ox: (w - W * s) / 2 * dpr, oy: (h - H * s) / 2 * dpr };
+}
 function resize() {
-  const cw = window.innerWidth, ch = window.innerHeight;
-  View.cv.width = Math.floor(cw * View.dpr);
-  View.cv.height = Math.floor(ch * View.dpr);
+  // the dpr is re-read, not remembered: a zoom or a second display moves it, and a remembered dpr is a
+  // backing store that no longer matches the box
+  View.dpr = Math.min(2, window.devicePixelRatio || 1);
+  // THE BOX IS SET, NOT LEFT TO THE LAYOUT. A canvas is a replaced element with an intrinsic size taken
+  // from its width/height attributes, so «position:absolute; inset:0» does not fill the viewport for it —
+  // the height falls back to the attribute, which is the backing store, which is the thing being sized.
+  // Measured while removing the old two lines: every frame re-sized the backing store from its own
+  // previous height and the page locked up. The style size is the viewport; the attributes are the dpr.
+  const cw = Math.max(1, Math.round(window.innerWidth)), ch = Math.max(1, Math.round(window.innerHeight));
   View.cv.style.width = cw + 'px'; View.cv.style.height = ch + 'px';
-  const s = Math.min(cw / W, ch / H);
-  View.scale = s * View.dpr;
-  View.ox = (cw - W * s) / 2 * View.dpr;
-  View.oy = (ch - H * s) / 2 * View.dpr;
+  View.cv.width = Math.max(1, Math.round(cw * View.dpr));
+  View.cv.height = Math.max(1, Math.round(ch * View.dpr));
+  const v = computeView(cw, ch, View.dpr);
+  View.scale = v.scale; View.ox = v.ox; View.oy = v.oy;
+  View.box = { w: cw, h: ch };
+}
+// the viewport can change with no resize event at all (a collapsing URL bar on a phone); checked once a
+// frame, before anything is drawn, so the drawing and the hit test never disagree about the box
+function syncView() {
+  if (!View.cv || !View.box) { if (View.cv) resize(); return; }
+  if (View.box.w !== Math.round(window.innerWidth) || View.box.h !== Math.round(window.innerHeight)) resize();
 }
 
-// screen -> logical coords
+// screen -> logical coords, from the box on screen right now (see computeView)
 function toLogical(clientX, clientY) {
   const r = View.cv.getBoundingClientRect();
-  const s = View.scale;
-  return { x: ((clientX - r.left) * View.dpr - View.ox) / s, y: ((clientY - r.top) * View.dpr - View.oy) / s };
+  const v = computeView(r.width, r.height, View.dpr);
+  return { x: ((clientX - r.left) * View.dpr - v.ox) / v.scale, y: ((clientY - r.top) * View.dpr - v.oy) / v.scale };
+}
+// the exact inverse of toLogical: logical -> CSS px of the viewport. Nothing else may compute this.
+function logicalToClient(lx, ly) {
+  const r = View.cv.getBoundingClientRect();
+  const v = computeView(r.width, r.height, View.dpr);
+  return { x: (lx * v.scale + v.ox) / View.dpr + r.left, y: (ly * v.scale + v.oy) / View.dpr + r.top };
 }
 
 function render() {
+  syncView();
   const ctx = View.ctx;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1b1233';
@@ -2072,7 +2121,11 @@ function render() {
   }
   if (G.aiming && G.mode === 'play') drawAimArc(ctx, G.aiming.angle, G.aiming.power, 1, G.aiming.snap);
   if (G.lastArc && G.lastArc.t < .5) drawAimArc(ctx, G.lastArc.angle, G.lastArc.power, 1 - G.lastArc.t / .5, G.lastArc.snap);
-  if (G.tut && G.mode === 'play' && G.throws === 0 && !G.aiming && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
+  // THE GAME SAYS WHAT TO DO UNTIL THE PLAYER HAS DONE IT ONCE. It used to say it exactly once per
+  // DEVICE — the line lived behind Store.data.tut, so the player who missed it on wave 1 never saw it
+  // again and spent every later run tapping a screen that does not answer taps. The cue is now driven by
+  // the run (G.dragDone), not by a saved flag: it stays on screen until the first throw of the run.
+  if (G.mode === 'play' && !G.aiming && (!G.cueDone || G.tapNudge > 0) && (!G.banner || G.banner.t > G.banner.life)) drawTutorial(ctx);
 
   // coins flying to the counter
   for (const f of (G.flyers || [])) {
@@ -2117,6 +2170,9 @@ function render() {
   if (G.mode === 'play' || G.mode === 'waveclear') drawHUD(ctx);
   drawScreens(ctx);
   if (G.mode === 'play' && G.paused) drawPause(ctx);
+  // ?qa=1: the rectangles the touch test uses, drawn where they are. This is the picture that settles
+  // «is the hit box on the button or above it» without reading a number.
+  if (QA_ON && View.showHits) drawHitRects(ctx);
   // drawn LAST, on every screen, so nothing paints over it: it used to be drawn before the menu and the menu
   // covered it, which made a debug affordance that could not be seen when it was needed.
   ctx.restore();   // pop the play-area clip: the stamp draws in the letterbox below it
@@ -2498,7 +2554,11 @@ function drawHUD(ctx) {
   // phone call in the middle of wave 4 cost the wave, and there was no way to stop or mute without
   // killing the app. The control is drawn here and hit-tested in onDown; the icon is two bars drawn
   // in code like everything else, not a glyph that depends on a font.
-  G.pauseBtn = { x: 104, y: 10, w: 44, h: 36 };
+  // THE SCREEN'S OWN CONTROLS ARE REGISTERED WHERE THEY ARE DRAWN. This is what makes the registry a
+  // registry of the screen and not of the menu: in play the list is the pause control and the four item
+  // cards, on the shop it is the rows and the continue button, and the list is replaced, not appended to.
+  hitScreen('play');
+  G.pauseBtn = addButton('pause', 104, 10, 44, 36, 'وقفة', () => { if (setPaused(true)) AudioKit.sfx('ui'); });
   ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, 104, 10, 44, 36, 10); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.45)'; ctx.lineWidth = 1.4; ctx.stroke();
   ctx.fillStyle = '#ffe9c0'; rr(ctx, 118, 20, 6, 16, 2); ctx.fill(); rr(ctx, 128, 20, 6, 16, 2); ctx.fill();
@@ -2521,7 +2581,7 @@ function drawHUD(ctx) {
   text(ctx, leftStr, W - 34, 38, 10.5, '#ffb3a0', 'right');
 
   // item selector
-  const bw = 74, bh = 58, gap = 6;
+  const bw = 74, bh = 58, gap = 5;   // 4*74 + 3*5 = 311: the outer cards sit 24.5 px off each side edge
   const totalW = bw * 4 + gap * 3;
   const startX = (W - totalW) / 2, y = H - bh - 8;
   // solid backing so the road markings behind the row can't read as a divider inside the cards
@@ -2532,6 +2592,7 @@ function drawHUD(ctx) {
     const x = startX + i * (bw + gap);
     const on = G.sel === k;
     const it = ITEMS[k];
+    addButton('item:' + k, x, y, bw, bh, it.name, () => selectItem(i));
     ctx.fillStyle = on ? '#ffd45e' : '#1c1020';
     rr(ctx, x, y, bw, bh, 10); ctx.fill();
     ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,210,120,.35)'; ctx.lineWidth = on ? 2.4 : 1.4; ctx.stroke();
@@ -2586,6 +2647,8 @@ function drawHUD(ctx) {
 function drawTutorial(ctx) {
   const cyc = (G.t % 3.2) / 3.2;
   const k = cyc < .55 ? cyc / .55 : 1;
+  const cue = !G.cueDone;                            // never thrown in this session: teach the gesture
+  const nudge = (G.tapNudge || 0) > 0;               // a tap was just refused: say it again, louder
   const ox = Art.ORIGIN.x, oy = Art.ORIGIN.y;
   const tx = 118, ty = 340;
   const hx = lerp(ox, tx, k), hy = lerp(oy, ty, k);
@@ -2595,15 +2658,30 @@ function drawTutorial(ctx) {
   // dashed guide
   ctx.strokeStyle = 'rgba(255,243,196,.75)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(hx, hy); ctx.stroke(); ctx.setLineDash([]);
+  // the ring a tap puts around the hand: the same gesture, shown again at the moment it was missed
+  if (nudge) {
+    const pulse = .5 + .5 * Math.sin(G.t * 7);
+    ctx.strokeStyle = `rgba(255,212,94,${.35 + .35 * pulse})`; ctx.lineWidth = 3;
+    circle(ctx, ox, oy, 26 + 8 * pulse); ctx.stroke();
+  }
   // finger
-  ctx.fillStyle = 'rgba(255,255,255,.30)'; circle(ctx, hx, hy, 22); ctx.fill();
+  const r = nudge ? 15 : 12;
+  ctx.fillStyle = 'rgba(255,255,255,.30)'; circle(ctx, hx, hy, r + 10); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6;
-  circle(ctx, hx, hy, 12); ctx.fill(); ctx.stroke();
+  circle(ctx, hx, hy, r); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#2a1a16'; circle(ctx, hx, hy, 4.5); ctx.fill();
   // label on a pill
-  ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 108, oy - 86, 116, 26, 13); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,212,94,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-  text(ctx, 'اسحب من هنا وسيب', ox - 50, oy - 73, 12, '#fff6d0');
+  if (cue) {
+    ctx.fillStyle = 'rgba(18,10,24,.86)'; rr(ctx, ox - 108, oy - 86, 116, 26, 13); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,212,94,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+    text(ctx, 'اسحب من هنا وسيب', ox - 50, oy - 73, 12, '#fff6d0');
+  }
+  if (nudge) {
+    // the second line only exists because a tap was just refused, and it says what a tap is not
+    ctx.fillStyle = 'rgba(18,10,24,.90)'; rr(ctx, ox - 108, oy - 56, 116, 24, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, 'مش دوسة، اسحب', ox - 50, oy - 44, 12, '#ffe9c0');
+  }
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -2685,21 +2763,18 @@ function drawPause(ctx) {
   ctx.fillStyle = 'rgba(34,20,44,.97)'; rr(ctx, cx, cy, cw, ch, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.6)'; ctx.lineWidth = 2; ctx.stroke();
   text(ctx, 'وقفة', W / 2, cy + 34, 24, '#ffe9c0');
-  G.buttons = [];
-  const row = (label, y, id, main, danger) => {
+  hitScreen('pause');
+  const row = (label, y, id, main, danger, action) => {
     ctx.fillStyle = danger ? '#a83232' : main ? '#57c96a' : 'rgba(255,255,255,.10)';
     rr(ctx, cx + 22, y, cw - 44, 44, 12); ctx.fill();
     ctx.strokeStyle = danger ? '#ffd6d6' : main ? '#d6ffdf' : 'rgba(255,210,120,.45)'; ctx.lineWidth = 2; ctx.stroke();
     text(ctx, label, W / 2, y + 22, danger ? 15 : 17, danger ? '#fff4f0' : main ? '#12351d' : '#ffe9c0', 'center', '700', !main);
-    G.buttons.push({ id, x: cx + 22, y, w: cw - 44, h: 44 });
+    addButton(id, cx + 22, y, cw - 44, 44, label, action);
   };
-  row('كمّل', cy + 62, 'resume', true);
-  row(AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false);
-  // «من الأول» wiped a run on ONE tap, and it sits 54px under the mute row on a phone. It now says
-  // what it would cost — the wave number, read from the run itself — and needs a second tap. Any other
-  // tap cancels it, and it expires on its own, so a confirm can never sit there waiting to be finished.
-  if (G.pauseConfirm > 0) row('متأكد؟ هتخسر الموجة ' + G.wave, cy + 170, 'pquit2', false, true);
-  else row('من الأول', cy + 170, 'pquit', false);
+  row('كمّل', cy + 62, 'resume', true, false, () => { if (setPaused(false)) AudioKit.sfx('ui'); });
+  row(AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', cy + 116, 'pmute', false, false, () => toggleSound());
+  if (G.pauseConfirm > 0) row('متأكد؟ هتخسر الموجة ' + G.wave, cy + 170, 'pquit2', false, true, () => { setPaused(false); resetRun(G.modeKind, 1); });
+  else row('من الأول', cy + 170, 'pquit', false, false, () => { G.pauseConfirm = PAUSE_CONFIRM_T; AudioKit.sfx('ui'); });
 }
 
 function drawScreens(ctx) {
@@ -2707,6 +2782,16 @@ function drawScreens(ctx) {
   if (G.mode === 'waveclear') return drawWaveClear(ctx);
   if (G.mode === 'lose') return drawLose(ctx);
   if (G.mode === 'upgrade') return drawUpgrade(ctx);
+}
+
+function drawHitRects(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,255,110,.95)'; ctx.lineWidth = 1.6;
+  ctx.setLineDash([]);
+  for (const b of Hits.list) {
+    ctx.strokeRect(b.x + .8, b.y + .8, b.w - 1.6, b.h - 1.6);
+  }
+  ctx.restore();
 }
 
 function dim(ctx, a = .6) { ctx.fillStyle = `rgba(12,6,18,${a})`; ctx.fillRect(0, 0, W, H); }
@@ -2739,8 +2824,8 @@ function drawMenu(ctx) {
   ctx.restore();
   text(ctx, 'عايز تتخانق مع جيرانك؟', W / 2, 182, 17, '#fff');
 
-  G.buttons = [];
-  const btn = (label, sub, y, main, id) => {
+  hitScreen('menu');
+  const btn = (label, sub, y, main, id, action) => {
     ctx.fillStyle = main ? '#57c96a' : 'rgba(34,20,44,.95)';
     rr(ctx, W / 2 - 108, y - 26, 216, 52, 15); ctx.fill();
     ctx.strokeStyle = main ? '#d6ffdf' : 'rgba(255,210,120,.6)'; ctx.lineWidth = 2.4; ctx.stroke();
@@ -2754,7 +2839,7 @@ function drawMenu(ctx) {
     // the sub-line has the same problem in miniature: 9.5px dark green under a 2px dark halo on a green
     // fill is a 2px halo around a 9.5px letter — it ate the counters too. Same rule, one line down.
     if (sub) text(ctx, sub, W / 2, y + 15, 12, main ? '#123a1c' : '#c9a97a', 'center', '700', !main);   // 6.05:1 on the green, was 3.81
-    G.buttons.push({ id, x: W / 2 - 108, y: y - 26, w: 216, h: 52 });
+    addButton(id, W / 2 - 108, y - 26, 216, 52, label, action);
   };
   // «DID MY PROGRESS SAVE?» is the first question a returning player has, and the only place the
   // game answered it was a line inside the shop. The main button says it now, from the same saved
@@ -2771,8 +2856,8 @@ function drawMenu(ctx) {
       if (ctx.measureText(t).width <= 196 || k === 1) { playSub = t; break; }
     }
   }
-  btn('العب', playSub, 452, true, 'play');
-  btn('تحدي: ادّي الجيران درس', 'موجات بلا نهاية', 522, false, 'challenge');
+  btn('العب', playSub, 452, true, 'play', () => { resetRun('camp', 1); AudioKit.sfx('ui'); });
+  btn('تحدي: ادّي الجيران درس', 'موجات بلا نهاية', 522, false, 'challenge', () => { resetRun('challenge', 1); AudioKit.sfx('ui'); });
 
   // RECORD BADGE + sound toggle.
   // The record is the only reason to come back to this screen, and it used to be a line of 11px
@@ -2798,14 +2883,14 @@ function drawMenu(ctx) {
   text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 12, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
   text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 12, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
   text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
-  ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 62, 566, 50, 26, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 74, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
   // DRAWN, NOT TYPED. This was the emoji 🔊/🔇 — a glyph from the system font on a screen whose next line
   // says «كل الرسم بالكود». On a device without the emoji it is a tofu box, and on one with it the colour
   // emoji ignores the palette. Same pill, same hit box, an icon made of the same shapes as the rest of the
   // game: a cone, two arcs when the sound is on, a red slash when it is off.
   {
-    const cx = W - 37, cy = 579;
+    const cx = W - 49, cy = 579;
     ctx.fillStyle = '#ffe9c0';
     ctx.beginPath();
     ctx.moveTo(cx - 9, cy - 3); ctx.lineTo(cx - 4, cy - 3); ctx.lineTo(cx + 2, cy - 8);
@@ -2823,7 +2908,7 @@ function drawMenu(ctx) {
       ctx.lineCap = 'butt';
     }
   }
-  G.buttons.push({ id: 'sound', x: W - 62, y: 566, w: 50, h: 26 });
+  addButton('sound', W - 74, 566, 50, 26, AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', () => toggleSound());
   // 12px floor, and the short version of the line rather than a smaller one: «كل الرسم بالكود — من غير أي
   // أصول خارجية» was 9.5px at 50% white, the weakest text on the screen and the only claim the game makes
   // about itself. Shortened to fit the floor and lifted to 72% white.
@@ -2849,12 +2934,12 @@ function drawWaveClear(ctx) {
   const r = G.waveReport[G.waveReport.length - 1];
   text(ctx, 'كسبت ' + (r ? r.coins : 0) + ' عملة', W / 2, 232, 15, '#fff');
   if (r) text(ctx, `رميات: ${r.throws} · إصابات: ${r.hits} · وقت: ${r.time}ث`, W / 2, 258, 11, '#c9e8ff');
-  G.buttons = [];
+  hitScreen('waveclear');
   const y = 330;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 24, 192, 48, 14); ctx.fill();
   ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
   text(ctx, 'كمّل للموجة ' + (G.wave + 1), W / 2, y, 18, '#12351d');
-  G.buttons.push({ id: 'next', x: W / 2 - 96, y: y - 24, w: 192, h: 48 });
+  addButton('next', W / 2 - 96, y - 24, 192, 48, 'كمّل للموجة ' + (G.wave + 1), () => { G.mode = 'upgrade'; AudioKit.sfx('ui'); });
   text(ctx, 'اضغط في أي مكان للترقيات', W / 2, 382, 11.5, '#e0c49a');
 }
 
@@ -2876,7 +2961,7 @@ function drawUpgrade(ctx) {
   ctx.fillStyle = 'rgba(255,212,94,.14)'; rr(ctx, W / 2 - bw2 / 2, 110, bw2, 22, 11); ctx.fill();
   ctx.strokeStyle = 'rgba(255,212,94,.38)'; ctx.lineWidth = 1.1; ctx.stroke();
   text(ctx, bal, W / 2, 125, 13, '#ffe9a0');
-  G.buttons = [];
+  hitScreen('upgrade');
   UPGRADES.forEach((u, i) => {
     const y = 160 + i * 78, x = 26, w = W - 52, h = 66;
     const lvl = G.up[u.key] || 0, price = u.cost(lvl), maxed = lvl >= u.max, can = !maxed && G.coins >= price;
@@ -2910,7 +2995,7 @@ function drawUpgrade(ctx) {
       ctx.fillStyle = p < lvl ? '#ffd45e' : 'rgba(255,255,255,.18)';
       circle(ctx, x + 16 + p * 12, y + 17, 4); ctx.fill();
     }
-    if (!maxed) G.buttons.push({ id: 'up:' + u.key, x, y, w, h });
+    if (!maxed) addButton('up:' + u.key, x, y, w, h, u.name, () => buyUpgrade(u.key));
   });
   // THE FOOTER IS PART OF THE SCREEN. The button floated on the street and the one line that says
   // why you should spend («الترقيات بتتحفظ على جهازك») was 10px at 50% white, laid straight on the
@@ -2926,7 +3011,7 @@ function drawUpgrade(ctx) {
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y, 192, 46, 14); ctx.fill();
   ctx.strokeStyle = '#d6ffdf'; ctx.lineWidth = 2.2; ctx.stroke();
   text(ctx, 'ابدأ الموجة ' + (G.wave + 1), W / 2, y + 23, 17, '#12351d');
-  G.buttons.push({ id: 'nextwave', x: W / 2 - 96, y, w: 192, h: 46 });
+  addButton('nextwave', W / 2 - 96, y, 192, 46, 'ابدأ الموجة ' + (G.wave + 1), () => startWave(G.wave + 1));
   // THE DEAD END SAYS WHAT IT WOULD TAKE. Buy one thing after wave 1 and every row on the next visit is
   // grey with nothing said about why — the player is looking at a shop they cannot use and a wallet they
   // cannot spend. When nothing is affordable the note under the button stops being about saving and
@@ -2979,27 +3064,47 @@ function drawLose(ctx) {
     if (record) { ctx.strokeStyle = 'rgba(143,240,168,.55)'; ctx.lineWidth = 1.2; ctx.stroke(); }
     text(ctx, s2, W / 2, 283, 12, record ? '#bff5cd' : 'rgba(255,255,255,.72)');
   }
-  G.buttons = [];
+  hitScreen('lose');
   const y = 330;
   ctx.fillStyle = '#57c96a'; rr(ctx, W / 2 - 96, y - 22, 192, 46, 14); ctx.fill();
   text(ctx, 'حاول تاني', W / 2, y, 17, '#12351d');
-  G.buttons.push({ id: 'retry', x: W / 2 - 96, y: y - 22, w: 192, h: 46 });
+  addButton('retry', W / 2 - 96, y - 22, 192, 46, 'حاول تاني', () => resetRun(G.modeKind, 1));
   const y2 = 392;
   ctx.fillStyle = 'rgba(30,18,40,.92)'; rr(ctx, W / 2 - 96, y2 - 20, 192, 40, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.8; ctx.stroke();
   text(ctx, 'الرئيسية', W / 2, y2, 15, '#ffe9c0');
-  G.buttons.push({ id: 'menu', x: W / 2 - 96, y: y2 - 20, w: 192, h: 40 });
+  addButton('menu', W / 2 - 96, y2 - 20, 192, 40, 'الرئيسية', () => menuCast());
 }
 
 'use strict';
 // ================= حرب البلكونات — input & loop =================
 let dragging = false, dragStart = null;
 
+// ---------------- the hit registry ----------------
+// THE BUTTONS THE SCREEN IS SHOWING, AND THE ONLY LIST THE HIT TEST READS.
+// Every drawn control is registered with the rectangle it is drawn in and the action it runs, and
+// hitButton() walks this list and nothing else. So «the rectangle a check taps» and «the rectangle the game
+// tests» are not two values that happen to agree — they are the same object. The screen name travels with
+// the list, because a registry that still says «play, challenge, sound» while the shop is up is not a
+// registry of the screen; it is a registry of whatever drew last.
+const Hits = { screen: 'none', list: [] };
+function hitScreen(screen) { Hits.screen = screen; Hits.list.length = 0; G.buttons = Hits.list; return Hits.list; }
+function addButton(id, x, y, w, h, label, action) {
+  const b = { id: id, x: x, y: y, w: w, h: h, label: label || id, action: action };
+  Hits.list.push(b);
+  return b;
+}
+function buttonById(id) { for (const b of Hits.list) if (b.id === id) return b; return null; }
+// QA_SHIFT is the control arm's hand on the hit test: it moves one rectangle for the test and nothing
+// else. It is null in play and only ever set through __QA.shift (?qa=1), because a control that cannot
+// make the check fail is not a control.
+let QA_SHIFT = null;
 function hitButton(p) {
-  if (!G.buttons) return null;
-  for (let i = G.buttons.length - 1; i >= 0; i--) {
-    const b = G.buttons[i];
-    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b.id;
+  for (let i = Hits.list.length - 1; i >= 0; i--) {
+    const b = Hits.list[i];
+    const sy = (QA_SHIFT && QA_SHIFT.id === b.id) ? QA_SHIFT.dy : 0;
+    const sx = (QA_SHIFT && QA_SHIFT.id === b.id) ? QA_SHIFT.dx : 0;
+    if (p.x >= b.x + sx && p.x <= b.x + b.w + sx && p.y >= b.y + sy && p.y <= b.y + b.h + sy) return b;
   }
   return null;
 }
@@ -3012,7 +3117,7 @@ const PAUSE_CONFIRM_T = 4;   // seconds a restart question stays open
 function setPaused(on) {
   if (on) {
     if (G.mode !== 'play' || G.paused) return false;   // never freeze a menu, a shop, or a dead player
-    G.paused = true; G.aiming = null; dragging = false; G.buttons = []; G.pauseConfirm = 0;
+    G.paused = true; G.aiming = null; dragging = false; hitScreen('pause'); G.pauseConfirm = 0;
     return true;
   }
   if (!G.paused) return false;
@@ -3038,55 +3143,31 @@ function firstTouch() {
 function onDown(p) {
   if (typeof debugTap === 'function') debugTap(p.x, p.y);
   firstTouch();
-  if (G.mode === 'menu') {
-    const b = hitButton(p);
-    if (b === 'play') { resetRun('camp', 1); AudioKit.sfx('ui'); }
-    else if (b === 'challenge') { resetRun('challenge', 1); AudioKit.sfx('ui'); }
-    else if (b === 'sound') { toggleSound(); }
-    return;
+  // ONE DISPATCH. A control is not a name compared in a chain of ifs: it is the action it was registered
+  // with, and that is what runs. A check that calls the registry's own press() therefore runs the same
+  // function a finger does, which is the only way «the button works» can be read from a harness.
+  if (G.mode === 'menu') { const b = hitButton(p); if (b) b.action(); return; }
+  if (G.mode === 'waveclear') {
+    // the whole card is one target on this screen; the green button is its visible affordance, and both
+    // go through the same transition
+    const b = hitButton(p); if (b) { b.action(); return; }
+    G.mode = 'upgrade'; AudioKit.sfx('ui'); return;
   }
-  if (G.mode === 'waveclear') { G.mode = 'upgrade'; AudioKit.sfx('ui'); return; }
-  if (G.mode === 'upgrade') {
-    const b = hitButton(p);
-    if (b && b.indexOf('up:') === 0) { buyUpgrade(b.slice(3)); }
-    else if (b === 'nextwave') { startWave(G.wave + 1); }
-    return;
-  }
-  if (G.mode === 'lose') {
-    const b = hitButton(p);
-    if (b === 'retry') { resetRun(G.modeKind, 1); }
-    else if (b === 'menu') { menuCast(); }
-    return;
-  }
+  if (G.mode === 'upgrade') { const b = hitButton(p); if (b) b.action(); return; }
+  if (G.mode === 'lose') { const b = hitButton(p); if (b) b.action(); return; }
   if (G.mode !== 'play') return;
 
   // paused: the card owns the screen, nothing below it reacts
   if (G.paused) {
     const b = hitButton(p);
-    if (b === 'pquit2') { setPaused(false); resetRun(G.modeKind, 1); return; }   // the second tap: it happens
-    if (b === 'pquit') { G.pauseConfirm = PAUSE_CONFIRM_T; AudioKit.sfx('ui'); return; }  // the first: ask
-    if (b === 'resume') { if (setPaused(false)) AudioKit.sfx('ui'); }
-    else if (b === 'pmute') { toggleSound(); }
+    if (b) b.action();
     else G.pauseConfirm = 0;   // a tap that is not the question is an answer of no
     return;
   }
-  // the pause control in the top bar, before the item bar and before aiming, so a tap on it can
-  // never turn into a throw
-  const pb = G.pauseBtn;
-  if (pb && p.x >= pb.x && p.x <= pb.x + pb.w && p.y >= pb.y && p.y <= pb.y + pb.h) {
-    if (setPaused(true)) AudioKit.sfx('ui');
-    return;
-  }
-
-  // item bar
-  const bw = 74, bh = 58, gap = 6, totalW = bw * 4 + gap * 3;
-  const startX = (W - totalW) / 2, y = H - bh - 8;
-  if (p.y >= y - 6) {
-    for (let i = 0; i < 4; i++) {
-      const x = startX + i * (bw + gap);
-      if (p.x >= x - 2 && p.x <= x + bw + 2) { selectItem(i); return; }
-    }
-  }
+  // the pause control and the item cards are registered by the HUD that draws them, so they are hit
+  // exactly where they are drawn and a check can find them by name
+  const hb = hitButton(p);
+  if (hb) { hb.action(); return; }
   // start aiming
   dragging = true; dragStart = p;
   updateAim(p);
@@ -3180,6 +3261,10 @@ function onMove(p) { if (dragging) updateAim(p); }
 function onUp(p) {
   if (!dragging) return;
   dragging = false;
+  // A TAP IS NOT A DRAG, AND THE SCREEN HAS TO SAY SO. A tap on the field used to do nothing at all: the
+  // drag was under the 6 px threshold, no aim was built, and releaseThrow had nothing to throw. That is a
+  // screen that moves and does not answer — so a tap now re-arms the drag cue instead of vanishing.
+  if (p && dragStart && Math.hypot(p.x - dragStart.x, p.y - dragStart.y) < 6) G.tapNudge = 2.6;
   // a tap without a drag still means something: point at the balcony and let go. It aims from the thrower
   // at the touched spot, which is the old behaviour kept for the player who taps instead of dragging.
   if (!G.aiming && p) {
@@ -3207,6 +3292,8 @@ function releaseThrow() {
   if (threw) G.release = { t: 0, life: .22, a };
   if (threw) G.lastArc = { angle: a, power: G.aiming.power, snap: G.aiming.snap, t: 0 };
   if (threw && G.tut) { G.tut = false; Store.data.tut = true; Store.save(); }
+  // the cue has done its job: the player has made a throw, and the screen stopped being a mystery
+  if (threw) G.cueDone = true;
   G.aiming = null;
 }
 
@@ -3486,7 +3573,7 @@ window.__BW = {
   advance(seconds) { const n = Math.round((seconds || 1) * 60); for (let i = 0; i < n; i++) { if (G.mode === 'play') BOT.step(); update(STEP); } },
   aimAt(x, y) { const dx = x - Art.ORIGIN.x, dy = y - Art.ORIGIN.y; G.aiming = { angle: Math.atan2(dy, dx), power: clamp(Math.hypot(dx, dy) / 150, .18, 1) }; },
   state() { return { mode: G.mode, wave: G.wave, hp: G.hp, enemies: G.enemies.map(e => ({ name: e.short, hp: Math.round(e.hp), alive: e.alive })), shots: G.shots.length, throws: G.throws, hits: G.hits }; },
-  menu() { G.mode = 'menu'; G.buttons = []; },
+  menu() { G.mode = 'menu'; hitScreen('menu'); },
   setMode(m) { G.mode = m; },
   // the same tap the URL uses: seedGame(7) makes everything after it reproducible, and the page
   // reports whether a seed is driving so a measurement can say which world it measured.
@@ -3494,6 +3581,75 @@ window.__BW = {
   seeded,
   rand: R
 };
+
+// ---------------- the QA surface (?qa=1) ----------------
+// NOT IN THE PLAYER'S BUILD. The registry itself always runs — it is the game's own hit test — but its
+// publication only exists behind ?qa=1 (or ?debug=1), so a check can read and press controls by name
+// instead of guessing a coordinate space, and the player never sees any of it.
+//
+// WHY THIS EXISTS. The rectangle of a canvas button lived only inside the drawing function, in game
+// coordinates (360x640), and nothing said how those map to the pixels a finger lands on. A check that
+// tapped «the middle of the button» using the game coordinates was really tapping 55-80 px above it —
+// the letterbox offset at a 360x800 phone — and reported a dead button that answers every real tap. The
+// numbers are published here with the transform that produced them, from the same functions the input
+// path uses, so there is nothing left to guess.
+const QA_ON = /(?:^|[?&])(qa|debug)=1(&|$)/.test(location.search);
+if (QA_ON) View.showHits = true;   // the rectangles are drawn on the page unless a measurement turns them off
+if (QA_ON) {
+  const clientRectOf = b => {
+    const a = logicalToClient(b.x, b.y), c = logicalToClient(b.x + b.w, b.y + b.h);
+    return { x: a.x, y: a.y, w: c.x - a.x, h: c.y - a.y, cx: (a.x + c.x) / 2, cy: (a.y + c.y) / 2 };
+  };
+  const snapshot = new Map();
+  window.__QA = {
+    unit: 'rect is game px (360x640); client is CSS px of the viewport; tap client.cx/client.cy',
+    screen: () => Hits.screen,
+    view: () => {
+      const r = View.cv.getBoundingClientRect();
+      return { dpr: View.dpr, scale: View.scale, ox: View.ox, oy: View.oy, box: View.box, rect: { x: r.x, y: r.y, w: r.width, h: r.height }, inner: { w: innerWidth, h: innerHeight } };
+    },
+    hits: () => ({
+      screen: Hits.screen,
+      state: { mode: G.mode, wave: G.wave, coins: G.coins, paused: !!G.paused },
+      view: window.__QA.view(),
+      buttons: Hits.list.map(b => {
+        const c = clientRectOf(b);
+        const edges = { left: c.x, right: innerWidth - (c.x + c.w), top: c.y, bottom: innerHeight - (c.y + c.h) };
+        return { id: b.id, label: b.label, rect: { x: b.x, y: b.y, w: b.w, h: b.h }, client: c, edges: edges, minEdge: Math.min(edges.left, edges.right, edges.top, edges.bottom) };
+      })
+    }),
+    // the same action a finger runs, looked up on the screen that is up right now
+    press(id) {
+      const b = buttonById(id);
+      if (!b) return { ok: false, why: 'no-button:' + id, screen: Hits.screen, have: Hits.list.map(x => x.id) };
+      b.action();
+      return { ok: true, id: id, screen: Hits.screen, after: { mode: G.mode, wave: G.wave, coins: G.coins, paused: !!G.paused } };
+    },
+    // the transform round trip: every published rect, through the input path and back
+    check() {
+      const fails = [];
+      for (const b of Hits.list) {
+        const c = logicalToClient(b.x + b.w / 2, b.y + b.h / 2);
+        const back = toLogical(c.x, c.y);
+        const dx = Math.abs(back.x - (b.x + b.w / 2)), dy = Math.abs(back.y - (b.y + b.h / 2));
+        if (dx > .5 || dy > .5) fails.push({ id: b.id, dx: +dx.toFixed(2), dy: +dy.toFixed(2) });
+      }
+      return { unit: 'game px, centre through logicalToClient and back through toLogical', screen: Hits.screen, buttons: Hits.list.length, ok: fails.length === 0, fails: fails };
+    },
+    // CONTROL ARM: move a registered rectangle without moving the drawing. A check that still passes
+    // after this is not reading the rectangle it thinks it is, and the tool fails it.
+    shift(id, dx, dy) {
+      if (!buttonById(id)) return false;
+      QA_SHIFT = { id: id, dx: dx, dy: dy };
+      return true;
+    },
+    restore() { QA_SHIFT = null; return true; },
+    // draw the screen the game is on right now, so the registry is the registry of what is on screen
+    draw() { render(); return Hits.screen; },
+    // the green rectangles are for the eye; a pixel measurement of a button has to see the button only
+    hitrects(on) { View.showHits = !!on; render(); return View.showHits; }
+  };
+}
 
 </script>
 </body>
