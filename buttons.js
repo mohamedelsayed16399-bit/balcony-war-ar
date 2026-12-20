@@ -20,7 +20,10 @@
 //
 // Usage: node qa/tools/buttons.js [url] [width] [height] [dpr]
 // The page must be opened with ?qa=1 (added automatically when the url is this repo's index.html).
-const cdp = require('./cdp');
+// the driver lives in qa/tools/cdp.js; this file is uploaded through GitHub's web UI, which cannot
+// target a subfolder, so it also resolves from the repository root when it is committed there
+let cdp;
+try { cdp = require('./cdp'); } catch (e) { cdp = require('./qa/tools/cdp'); }
 const path = require('path');
 const fs = require('fs');
 const args = process.argv.slice(2);
