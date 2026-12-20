@@ -2581,7 +2581,7 @@ function drawHUD(ctx) {
   text(ctx, leftStr, W - 34, 38, 10.5, '#ffb3a0', 'right');
 
   // item selector
-  const bw = 74, bh = 58, gap = 5;   // 4*74 + 3*5 = 311: the outer cards sit 24.5 px off each side edge
+  const bw = 70, bh = 58, gap = 5;   // 4*70 + 3*5 = 295: the outer cards sit 32.5 px off each side edge
   const totalW = bw * 4 + gap * 3;
   const startX = (W - totalW) / 2, y = H - bh - 8;
   // solid backing so the road markings behind the row can't read as a divider inside the cards
@@ -2883,14 +2883,14 @@ function drawMenu(ctx) {
   text(ctx, 'أعلى موجة وصلتها', bx + bw - 42, by + 16, 12, best ? '#ffe9a0' : '#d8c9b4', 'right', '700', false);
   text(ctx, best ? 'تقدر تكسرها؟' : 'لسه ما لعبتش', bx + bw - 42, by + 32, 12, best ? '#ffb86b' : '#a99ac0', 'right', '700', false);
   text(ctx, String(best), bx + 18, my + 1, best ? 24 : 20, best ? '#ffd45e' : 'rgba(255,212,94,.42)', 'left');
-  ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 74, 566, 50, 26, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(34,20,44,.9)'; rr(ctx, W - 82, 566, 50, 26, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
   // DRAWN, NOT TYPED. This was the emoji 🔊/🔇 — a glyph from the system font on a screen whose next line
   // says «كل الرسم بالكود». On a device without the emoji it is a tofu box, and on one with it the colour
   // emoji ignores the palette. Same pill, same hit box, an icon made of the same shapes as the rest of the
   // game: a cone, two arcs when the sound is on, a red slash when it is off.
   {
-    const cx = W - 49, cy = 579;
+    const cx = W - 57, cy = 579;
     ctx.fillStyle = '#ffe9c0';
     ctx.beginPath();
     ctx.moveTo(cx - 9, cy - 3); ctx.lineTo(cx - 4, cy - 3); ctx.lineTo(cx + 2, cy - 8);
@@ -2908,7 +2908,7 @@ function drawMenu(ctx) {
       ctx.lineCap = 'butt';
     }
   }
-  addButton('sound', W - 74, 566, 50, 26, AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', () => toggleSound());
+  addButton('sound', W - 82, 566, 50, 26, AudioKit.soundOn ? 'الصوت: شغال' : 'الصوت: مقفول', () => toggleSound());
   // 12px floor, and the short version of the line rather than a smaller one: «كل الرسم بالكود — من غير أي
   // أصول خارجية» was 9.5px at 50% white, the weakest text on the screen and the only claim the game makes
   // about itself. Shortened to fit the floor and lifted to 72% white.
@@ -2949,7 +2949,7 @@ function drawUpgrade(ctx) {
   // balance were the last two things laid straight on the dimmed street — and the balance is the one
   // number this screen is about. It now sits in the header card on a pill of its own, bigger than
   // any price below it, so «what I have» and «what it costs» can be compared without squinting.
-  const head = { x: 26, y: 74, w: W - 52, h: 66 };
+  const head = { x: 32, y: 74, w: W - 64, h: 66 };
   G.upHead = head;
   ctx.fillStyle = 'rgba(16,9,22,.90)';
   rr(ctx, head.x, head.y, head.w, head.h, 14); ctx.fill();
@@ -2963,7 +2963,7 @@ function drawUpgrade(ctx) {
   text(ctx, bal, W / 2, 125, 13, '#ffe9a0');
   hitScreen('upgrade');
   UPGRADES.forEach((u, i) => {
-    const y = 160 + i * 78, x = 26, w = W - 52, h = 66;
+    const y = 160 + i * 78, x = 32, w = W - 64, h = 66;
     const lvl = G.up[u.key] || 0, price = u.cost(lvl), maxed = lvl >= u.max, can = !maxed && G.coins >= price;
     ctx.fillStyle = can ? 'rgba(40,70,45,.95)' : 'rgba(30,20,36,.95)';
     rr(ctx, x, y, w, h, 12); ctx.fill();
