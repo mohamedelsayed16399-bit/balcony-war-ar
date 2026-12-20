@@ -129,6 +129,60 @@ async function stateNow(expr) { return JSON.parse(await ev(`JSON.stringify(${exp
     out.arms.push(arm);
   }
 
+  // ---- the edge gate: a control under the system bars is a broken control, not a note in a report
+  // The Android gesture bar owns the bottom strip and the back gesture owns the sides. 48 px from the
+  // bottom and 32 px from every other edge, measured in CSS px of the real screen (not the play area),
+  // because that is the space the system takes, not the space the game thinks it has.
+  const EDGE_MIN = { bottom: 48, side: 32 };
+  const EDGE_SCREENS = [
+    ['menu', `__BW.menu()`],
+    ['play', `__BW.start(1)`],
+    ['waveclear', `G.mode='waveclear'; G.wave=1`],
+    ['upgrade', `G.mode='upgrade'; G.wave=1; G.coins=47`],
+    ['lose', `G.mode='lose'; G.modeKind='camp'; G.wave=3`],
+    ['pause', `__BW.start(1); setPaused(true)`]
+  ];
+  const edgeTable = [];
+  let worst = { v: 1e9 };
+  for (const [name, setup] of EDGE_SCREENS) {
+    await ev(`${setup}; __QA.restore(); __QA.draw();`);
+    await cdp.sleep(60);
+    const h = JSON.parse(await ev(`JSON.stringify(__QA.hits())`));
+    for (const b of h.buttons) {
+      const e = b.edges;
+      const checks = [
+        ['bottom', e.bottom, EDGE_MIN.bottom],
+        ['left', e.left, EDGE_MIN.side],
+        ['right', e.right, EDGE_MIN.side],
+        ['top', e.top, EDGE_MIN.side]
+      ];
+      let bad = null;
+      for (const [edge, v, min] of checks) if (v < min && (!bad || v < bad.v)) bad = { edge: edge, v: v, min: min };
+      edgeTable.push({ screen: name, id: b.id, bottom: +e.bottom.toFixed(1), left: +e.left.toFixed(1), right: +e.right.toFixed(1), top: +e.top.toFixed(1) });
+      const closest = Math.min(e.bottom, e.left, e.right, e.top);
+      if (closest < worst.v) worst = { v: closest, screen: name, id: b.id, edge: e.bottom === closest ? 'bottom' : e.left === closest ? 'left' : e.right === closest ? 'right' : 'top' };
+      if (bad) out.fails.push(`EDGE ${name}/${b.id}: ${bad.edge} = ${bad.v.toFixed(1)}px, needs ${bad.min}`);
+    }
+  }
+  out.edges = { rule: 'bottom >= 48 px, left/right/top >= 32 px, in CSS px of the screen', table: edgeTable, closest: { screen: worst.screen, id: worst.id, edge: worst.edge, px: +worst.v.toFixed(1) } };
+
+  // ---- the edge gate's own control: put a button 12 px from the right edge and require the gate to
+  // fail on it by name. A rule that has never failed has never been tested.
+  await ev(`__BW.menu(); __QA.restore(); __QA.draw();`);
+  await cdp.sleep(60);
+  const before12 = out.fails.length;
+  await ev(`__QA.move('sound', ${W - 50 - 12}, 566); __QA.draw();`);
+  await cdp.sleep(60);
+  const h12 = JSON.parse(await ev(`JSON.stringify(__QA.hits())`));
+  const s12 = h12.buttons.find(b => b.id === 'sound');
+  const gateSaw12 = s12 && s12.edges.right < EDGE_MIN.side;
+  await ev(`__QA.restore(); __QA.draw();`);
+  out.edgeControl = gateSaw12
+    ? { moved_to: '12 px from the right', gate: 'would fail', measured: +s12.edges.right.toFixed(1) }
+    : { moved_to: '12 px from the right', gate: 'FAIL — the gate did not see it', measured: s12 ? +s12.edges.right.toFixed(1) : null };
+  if (!gateSaw12) out.fails.push('the edge gate did not fail on a button moved to 12 px from the right edge');
+  if (before12 !== out.fails.length) out.fails.push('the edge control left a failure behind');
+
   // ---- arm 4: the published rectangle against the pixels that were drawn
   await ev(`__QA.hitrects(false); __BW.menu(); __BW.start(1); G.mode='upgrade'; G.wave=1; G.coins=47; __QA.draw();`);
   await cdp.sleep(120);

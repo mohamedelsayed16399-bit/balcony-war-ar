@@ -3091,6 +3091,8 @@ const Hits = { screen: 'none', list: [] };
 function hitScreen(screen) { Hits.screen = screen; Hits.list.length = 0; G.buttons = Hits.list; return Hits.list; }
 function addButton(id, x, y, w, h, label, action) {
   const b = { id: id, x: x, y: y, w: w, h: h, label: label || id, action: action };
+  // a test can hold one rectangle at a position of its choosing (the edge gate's control). Null in play.
+  if (QA_MOVE && QA_MOVE[id]) { b.x = QA_MOVE[id].x; b.y = QA_MOVE[id].y; }
   Hits.list.push(b);
   return b;
 }
@@ -3098,7 +3100,7 @@ function buttonById(id) { for (const b of Hits.list) if (b.id === id) return b; 
 // QA_SHIFT is the control arm's hand on the hit test: it moves one rectangle for the test and nothing
 // else. It is null in play and only ever set through __QA.shift (?qa=1), because a control that cannot
 // make the check fail is not a control.
-let QA_SHIFT = null;
+let QA_SHIFT = null, QA_MOVE = null;
 function hitButton(p) {
   for (let i = Hits.list.length - 1; i >= 0; i--) {
     const b = Hits.list[i];
@@ -3643,7 +3645,17 @@ if (QA_ON) {
       QA_SHIFT = { id: id, dx: dx, dy: dy };
       return true;
     },
-    restore() { QA_SHIFT = null; return true; },
+    // move a published rectangle for a test, so the edge gate can be shown failing: a gate that has never
+    // failed is a gate nobody has tested
+    move(id, x, y) {
+      if (!buttonById(id)) return false;
+      QA_MOVE = QA_MOVE || {};
+      QA_MOVE[id] = { x: x, y: y };
+      const b = buttonById(id);
+      if (b) { b.x = x; b.y = y; }
+      return true;
+    },
+    restore() { QA_SHIFT = null; QA_MOVE = null; snapshot.clear(); return true; },
     // draw the screen the game is on right now, so the registry is the registry of what is on screen
     draw() { render(); return Hits.screen; },
     // the green rectangles are for the eye; a pixel measurement of a button has to see the button only
