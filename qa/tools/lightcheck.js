@@ -2,8 +2,8 @@
 // Declared: a low sunset from the UPPER RIGHT. So the alley facade is brighter on its right edge, and every
 // character's contact shadow falls to the LEFT of his feet. This check measures both and fails if they disagree.
 // Usage: node qa/tools/lightcheck.js [url]
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const URL = process.argv[2] || 'file:///home/sandbox/bw/dist/index.html?seed=2';
+const cdp = require('./cdp');
+const URL = process.argv[2] || PAGE(?seed=2';
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

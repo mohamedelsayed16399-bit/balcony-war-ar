@@ -3,8 +3,8 @@
 // nothing. The first version of this metric summed every neighbour difference, which meant a veil or a matte scored
 // as MORE detail the moment it added a ramp — that is how a change that only darkens passed for a density fix.
 // Usage: node qa/tools/densitycheck.js [url]
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const URL = process.argv[2] || 'file:///home/sandbox/bw/dist/index.html?seed=2';
+const cdp = require('./cdp');
+const URL = process.argv[2] || PAGE(?seed=2';
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

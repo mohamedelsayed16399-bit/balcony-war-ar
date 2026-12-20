@@ -2,8 +2,8 @@
 // The player used to have no legs: the shirt ran from the collar to below the feet line, so his outline was a
 // single blob from the shoulders down. This check fails if that comes back.
 // Usage: node qa/tools/silcheck.js [url]     (default: local dist)
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const URL = process.argv[2] || 'file:///home/sandbox/bw/dist/index.html?seed=2';
+const cdp = require('./cdp');
+const URL = process.argv[2] || PAGE(?seed=2';
 (async () => {
   await cdp.launch(URL, 360, 800);
   await cdp.emulate(360, 800, 2); await cdp.sleep(1500);

@@ -2,8 +2,8 @@
 // Measures, on the live canvas, the luminance of each fighter's torso against the wall beside him, and fails under
 // 25% of the 0-255 range. A synthetic negative control (same colour as the wall) proves the measurement can fail.
 // Usage: node qa/tools/washcheck.js [url]
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const URL = process.argv[2] || 'file:///home/sandbox/bw/dist/index.html?seed=2';
+const cdp = require('./cdp');
+const URL = process.argv[2] || PAGE(?seed=2';
 const FLOOR = 0.25;
 (async () => {
   await cdp.launch(URL, 360, 800);

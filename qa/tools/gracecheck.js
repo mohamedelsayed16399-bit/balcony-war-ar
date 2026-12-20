@@ -3,8 +3,8 @@
 // Control arm: with the grace switched off, the same measurement must come in well under the floor, or the check
 // cannot tell a grace period from a game that simply throws slowly.
 // Usage: node qa/tools/gracecheck.js [url]
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const URL = process.argv[2] || 'file:///home/sandbox/bw/dist/index.html?seed=2';
+const cdp = require('./cdp');
+const URL = process.argv[2] || PAGE(?seed=2';
 const FLOOR = 5500;   // ms; GRACE_T is 6 s, minus half a second of tolerance for the first frame
 const measure = `(async () => {
   const t0 = performance.now(); const hp0 = G.hp;

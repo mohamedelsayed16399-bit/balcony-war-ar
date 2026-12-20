@@ -2,8 +2,8 @@
 // ?debug=1 it must be; and a triple-tap in the bottom-right corner must turn it on. Asserted both ways, because
 // "absent" alone passes for a build that never draws it at all.
 // Usage: node qa/tools/debugcheck.js [baseUrl]
-const cdp = require('/home/sandbox/bw/tools/cdp');
-const BASE = (process.argv[2] || 'file:///home/sandbox/bw/dist/index.html').replace(/\?.*$/, '');
+const cdp = require('./cdp');
+const BASE = (process.argv[2] || PAGE(').replace(/\?.*$/, '');
 // the stamp sits bottom-right; count non-background pixels in its corner box
 // the canvas backing store is 720x1600 device px for a 360x800 CSS viewport; the stamp lives in the bottom-right
 // corner, so measure that corner in DEVICE pixels and do not go through the render transform at all.
