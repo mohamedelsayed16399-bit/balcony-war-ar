@@ -14,7 +14,7 @@ canvas{display:block;position:absolute;inset:0;touch-action:none}</style>
 <body>
 <canvas id="game"></canvas>
 <script>
-const BUILD = "r115 · 11:15 · web-upload";
+const BUILD = "r116 · balcony-upgrade";
 'use strict';
 // ================= حرب البلكونات — core utils =================
 const W = 360, H = 640;
@@ -816,9 +816,9 @@ Art.item = (ctx, type, x, y, s, rot = 0) => {
 'use strict';
 // ================= حرب البلكونات — scene & buildings (v2) =================
 Art.SLOTS = [
-  { x: 76, y: 252, s: .72 },   // top balcony
-  { x: 96, y: 374, s: .76 },   // middle balcony
-  { x: 70, y: 492, s: .72 }    // low balcony
+  { x: 76, y: 252, s: .82 },   // top balcony
+  { x: 96, y: 374, s: .80 },   // middle balcony
+  { x: 70, y: 492, s: .82 }    // low balcony
 ];
 // THREE BALCONIES, THREE SILHOUETTES. Identical balconies are the loudest «this was drawn once and
 // repeated» signal a street can carry, whatever the wall behind them looks like. v0 = bars, v1 = a solid
@@ -1287,10 +1287,10 @@ Art.yourRail = (ctx) => {
 const GRAV = 820;
 
 const ITEMS = {
-  tomato: { name: 'طماطم', dmg: 28, r: 9, speed: 650, grav: 1, ammo: 9, cd: .40, splash: 0, icon: 'tomato' },
-  slipper: { name: 'شبشب', dmg: 20, r: 9, speed: 900, grav: .82, ammo: 7, cd: .30, splash: 0, bounce: 1 },
-  water: { name: 'ميّة', dmg: 16, r: 11, speed: 540, grav: 1.25, ammo: 5, cd: .85, splash: 48, splashDmg: 16, wet: 2.6 },
-  egg: { name: 'بيضة', dmg: 12, r: 8, speed: 720, grav: .95, ammo: 6, cd: .34, splash: 0, stun: 1.7 }
+  tomato: { name: 'طماطم', dmg: 30, r: 9, speed: 650, grav: 1, ammo: 9, cd: .40, splash: 0, icon: 'tomato' },
+  slipper: { name: 'شبشب', dmg: 22, r: 9, speed: 900, grav: .82, ammo: 7, cd: .30, splash: 0, bounce: 1 },
+  water: { name: 'ميّة', dmg: 18, r: 11, speed: 540, grav: 1.25, ammo: 6, cd: .8, splash: 52, splashDmg: 18, wet: 2.6 },
+  egg: { name: 'بيضة', dmg: 14, r: 8, speed: 720, grav: .95, ammo: 6, cd: .34, splash: 0, stun: 1.7 }
 };
 const ITEM_ORDER = ['tomato', 'slipper', 'water', 'egg'];
 // WHAT EACH ITEM IS FOR, read off the item's own numbers rather than written beside them: a tag
@@ -1305,10 +1305,10 @@ const itemTag = it => (it.splash ? 'بترش على اللي حواليه'
   + ' · ' + it.dmg;
 
 const ENEMIES = {
-  kid: { name: 'الواد بتاع الدكان', hp: 48, dmg: 5, item: 'can', interval: 2.15, spread: .06, short: 'الواد' },
-  sayed: { name: 'العم سيد البواب', hp: 62, dmg: 6, item: 'keys', interval: 2.5, spread: .055, short: 'العم سيد' },
-  umm: { name: 'أم فاطمة', hp: 80, dmg: 8, item: 'pin', interval: 3.1, spread: .05, short: 'أم فاطمة' },
-  boss: { name: 'الأسطى شعبان', hp: 135, dmg: 11, item: 'melon', interval: 3.6, spread: .045, short: 'الأسطى' }
+  kid: { name: 'الواد بتاع الدكان', hp: 45, dmg: 4, item: 'can', interval: 2.5, spread: .075, short: 'الواد' },
+  sayed: { name: 'العم سيد البواب', hp: 58, dmg: 5, item: 'keys', interval: 2.9, spread: .07, short: 'العم سيد' },
+  umm: { name: 'أم فاطمة', hp: 74, dmg: 7, item: 'pin', interval: 3.5, spread: .065, short: 'أم فاطمة' },
+  boss: { name: 'الأسطى شعبان', hp: 118, dmg: 9, item: 'melon', interval: 4.0, spread: .06, short: 'الأسطى' }
 };
 const ENEMY_DRAW = { kid: 'shopKid', sayed: 'sayed', umm: 'ummFatma', boss: 'boss' };
 
@@ -1320,7 +1320,8 @@ function waveDef(n, mode) {
     const count = Math.min(3, 1 + Math.floor((n - 1) / 2));
     const pool = n < 3 ? ['kid'] : n < 5 ? ['kid', 'sayed'] : n < 7 ? ['kid', 'sayed', 'umm'] : ['sayed', 'umm', 'boss'];
     for (let i = 0; i < count; i++) add(pool[(i + n) % pool.length], i);
-    if (n % 4 === 0) add('boss', 1);
+    // r116: never two neighbours on one balcony — the boss takes the middle slot over, not on top of its occupant
+    if (n % 4 === 0) { const at = list.findIndex(d => d.slot === 1); if (at >= 0) list[at] = { type: 'boss', slot: 1 }; else add('boss', 1); }
     return list;
   }
   switch (n) {
@@ -1333,16 +1334,18 @@ function waveDef(n, mode) {
       const count = Math.min(3, 2 + Math.floor((n - 5) / 3));
       const pool = ['kid', 'sayed', 'umm'];
       for (let i = 0; i < count; i++) add(pool[(i + n) % 3], i % 3);
-      if (n % 3 === 0) add('boss', (n % 3));
+      // r116: boss waves used to stack the boss on an occupied balcony (wave 6/9/12 slot 0);
+      // he now replaces the top neighbour, so every enemy is visible and separately hittable
+      if (n % 3 === 0) { const at = list.findIndex(d => d.slot === 0); if (at >= 0) list[at] = { type: 'boss', slot: 0 }; else add('boss', 0); }
       break;
     }
   }
   return list;
 }
-function waveHpScale(n) { return 1 + Math.max(0, n - 1) * .07; }
+function waveHpScale(n) { return 1 + Math.max(0, n - 1) * .04; }
 // wave 5's measured total, and +18% of it per endless wave: at the measured player DPS of ~45 that is
 // about +1.3 s of fighting per wave, which is the ramp the run was missing.
-const ENDLESS_BASE_HP = 336, ENDLESS_HP_STEP = .18;
+const ENDLESS_BASE_HP = 300, ENDLESS_HP_STEP = .12;
 
 const G = {
   mode: 'menu', wave: 1, modeKind: 'camp',
@@ -1418,7 +1421,7 @@ function startWave(n) {
     const slot = Art.SLOTS[d.slot];
     const e = {
       id: 'e' + i, type: d.type, name: base.name, short: base.short,
-      x: slot.x, y: slot.y, s: slot.s * (d.type === 'boss' ? 1.06 : 1),
+      x: slot.x, y: slot.y, s: slot.s * (d.type === 'boss' ? .98 : 1),
       hp: Math.max(1, Math.round(base.hp * scale * hpMul)), maxHp: Math.max(1, Math.round(base.hp * scale * hpMul)),
       dmg: base.dmg, item: base.item, interval: base.interval * (1 + Math.max(0, n - 5) * .01),
       spread: base.spread, t: rand(2), wind: 0, cd: 1.5 + i * .65, stun: 0, wet: 0,
@@ -1596,7 +1599,7 @@ function autoSelectAfterEmpty(spent) {
 
 function enemyThrow(e) {
   const target = { x: Art.YOU.x - 20 + rand(44, -44), y: Art.YOU.y - 30 + rand(34, -34) };
-  const speed = 430 + G.wave * 6;
+  const speed = 398 + G.wave * 4;
   const sol = solveShot(e.x, e.y - 58 * e.s, target.x, target.y, speed);
   const sp = e.spread;
   const ang = sol ? sol.a + rand(sp, -sp) : -0.6;
@@ -1716,7 +1719,7 @@ function update(dt) {
   ITEM_ORDER.forEach(k => { if (G.cd[k] > 0) G.cd[k] = Math.max(0, G.cd[k] - dt); });
   // slow ammo trickle so a wave can never stall for lack of ammo
   G.regen = (G.regen || 0) + dt;
-  if (G.regen > 2.6) {
+  if (G.regen > 2.0) {
     G.regen = 0;
     for (const k of ITEM_ORDER) { if ((G.ammo[k] || 0) < (G.maxAmmo[k] || 0)) { G.ammo[k]++; break; } }
   }
@@ -1735,7 +1738,7 @@ function update(dt) {
     if (G.grace > 0) continue;          // the grace holds their fire; their clocks do not run through it
     e.cd -= dt * (e.wet > 0 ? .55 : 1);
     if (e.cd <= 0) {
-      e.wind = .42;
+      e.wind = .62;
       e.cd = e.interval + rand(.35, -.1);
     }
     if (e.wind > 0) {
@@ -1756,7 +1759,7 @@ function update(dt) {
     if (p.from === 'you') {
       for (const e of G.enemies) {
         if (!e.alive) continue;
-        const cx = e.x, cy = e.y - 52 * e.s, rr2 = 28 * e.s;
+        const cx = e.x, cy = e.y - 52 * e.s, rr2 = 30 * e.s;
         if (dist(p.x, p.y, cx, cy) < rr2 + p.r) {
           p.hit = true;
           hitEnemy(e, p);
@@ -1799,7 +1802,7 @@ function update(dt) {
       // for wave 1, which buys the 40 or the 45 — the loop (kill, coins, upgrade, stronger) teaches
       // itself on the first visit instead of the second.
       const reward = 30 + G.wave * 15;
-      G.hp = Math.min(G.maxHp, G.hp + 12);
+      G.hp = Math.min(G.maxHp, G.hp + 30);
       G.coins += reward;
       AudioKit.sfx('win');
       Buzz.hit([22, 40, 22]);   // the wave is cleared: two taps, not one
@@ -1959,6 +1962,100 @@ function logicalToClient(lx, ly) {
   return { x: (lx * v.scale + v.ox) / View.dpr + r.left, y: (ly * v.scale + v.oy) / View.dpr + r.top };
 }
 
+
+// r116 detail pass: night identity of the alley — string lights, lamp glow, cat, props.
+// Pure render (G.t only): never touches gameplay randomness.
+function drawNightDetails(ctx) {
+  const t = G.t;
+  ctx.save();
+  // deep-night grade on the alley gap only, so facades keep their warm read
+  const ag = ctx.createLinearGradient(140, 0, 216, 0);
+  ag.addColorStop(0, 'rgba(24,14,52,0)'); ag.addColorStop(.5, 'rgba(24,14,52,.34)'); ag.addColorStop(1, 'rgba(24,14,52,0)');
+  ctx.fillStyle = ag; ctx.fillRect(140, 52, 76, 470);
+  // crescent + glow high in the gap
+  ctx.fillStyle = 'rgba(255,233,176,.16)'; circle(ctx, 178, 84, 26); ctx.fill();
+  ctx.fillStyle = '#ffe9b0'; circle(ctx, 178, 84, 13); ctx.fill();
+  ctx.fillStyle = '#2c1c4e'; circle(ctx, 170, 78, 10.5); ctx.fill();
+  // two swaying strings of alley bulbs (حبل نور) with warm halos
+  const strings = [[132, 118, 224, 96, 7], [130, 434, 226, 414, 6]];
+  strings.forEach((st, si) => {
+    const [x0, y0, x1, y1, n] = st;
+    ctx.strokeStyle = 'rgba(30,18,24,.75)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const k = i / 24, sag = Math.sin(k * Math.PI) * 16 + Math.sin(t * 1.4 + si * 2 + k * 3) * 1.6;
+      const x = lerp(x0, x1, k), y = lerp(y0, y1, k) + sag;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    const cols = ['#ffd45e', '#ff8a5e', '#8ff0a8', '#63c9f0', '#ff6b9a'];
+    for (let i = 1; i < n; i++) {
+      const k = i / n, sag = Math.sin(k * Math.PI) * 16 + Math.sin(t * 1.4 + si * 2 + k * 3) * 1.6;
+      const x = lerp(x0, x1, k), y = lerp(y0, y1, k) + sag;
+      const flick = .82 + .18 * Math.sin(t * 7 + i * 2.7 + si);
+      ctx.globalAlpha = .20 * flick; ctx.fillStyle = cols[(i + si) % cols.length];
+      circle(ctx, x, y + 6, 9); ctx.fill();
+      ctx.globalAlpha = flick; circle(ctx, x, y + 6, 3.1); ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(30,18,24,.8)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 3); ctx.stroke();
+    }
+  });
+  // street-lamp warm pool on your side + lit-window spill on the neighbours' wall
+  const lamp = ctx.createRadialGradient(345, 452, 4, 345, 452, 96);
+  lamp.addColorStop(0, 'rgba(255,196,110,.34)'); lamp.addColorStop(1, 'rgba(255,196,110,0)');
+  ctx.fillStyle = lamp; ctx.fillRect(240, 350, 120, 180);
+  const spill = ctx.createRadialGradient(58, 150, 4, 58, 150, 74);
+  spill.addColorStop(0, 'rgba(255,215,94,.26)'); spill.addColorStop(1, 'rgba(255,215,94,0)');
+  ctx.fillStyle = spill; ctx.fillRect(0, 70, 140, 160);
+  // cat silhouette on the low rail, tail flicking — the alley's resident
+  const cx = 122, cy = 252, flick = Math.sin(t * 2.2) * 4;
+  ctx.fillStyle = '#241722'; ctx.strokeStyle = '#241722'; ctx.lineCap = 'round';
+  ell(ctx, cx, cy - 9, 11, 7.5); ctx.fill();
+  circle(ctx, cx - 10, cy - 16, 5.6); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - 14, cy - 20); ctx.lineTo(cx - 13, cy - 26); ctx.lineTo(cx - 9, cy - 21); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - 8, cy - 21); ctx.lineTo(cx - 5, cy - 26); ctx.lineTo(cx - 4, cy - 20); ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(cx + 10, cy - 8);
+  ctx.quadraticCurveTo(cx + 20, cy - 16, cx + 17 + flick, cy - 28); ctx.stroke();
+  ctx.fillStyle = '#ffd45e'; circle(ctx, cx - 12, cy - 16, 1.1); ctx.fill(); circle(ctx, cx - 8, cy - 16, 1.1); ctx.fill();
+  // tea glasses + mint pot on your rail; geranium pots on theirs
+  const pot = (x, y, c) => {
+    ctx.fillStyle = '#a8542f'; ctx.beginPath();
+    ctx.moveTo(x - 7, y); ctx.lineTo(x + 7, y); ctx.lineTo(x + 5, y + 10); ctx.lineTo(x - 5, y + 10); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#3f9e42';
+    for (let i = 0; i < 5; i++) { ell(ctx, x + (i - 2) * 4, y - 4 - (2 - Math.abs(i - 2)) * 2.4, 4.6, 3.2, (i - 2) * .5); ctx.fill(); }
+    ctx.fillStyle = c; circle(ctx, x - 4, y - 8, 2.2); ctx.fill(); circle(ctx, x + 4, y - 9, 2.2); ctx.fill(); circle(ctx, x, y - 11, 2.4); ctx.fill();
+  };
+  pot(24, 238, '#ff6b9a'); pot(20, 478, '#ff8a5e');
+  pot(238, 462, '#ff6b9a');
+  // AC drip: a falling drop loop under the right unit
+  const dy = (t * 90) % 64;
+  ctx.fillStyle = 'rgba(150,220,250,.85)';
+  ell(ctx, 318, 262 + dy, 1.8, 3); ctx.fill();
+  if (dy > 58) { ctx.strokeStyle = 'rgba(150,220,250,.6)'; ctx.lineWidth = 1.3; ell(ctx, 318, 330, 7, 2.2); ctx.stroke(); }
+  ctx.restore();
+}
+// r116 character detail: rim light + readable props per neighbour, drawn over the base art.
+function drawCharDetail(ctx, e) {
+  if (!e.alive) return;
+  const s = e.s, t = G.t, bob = Math.sin(t * 3 + e.wob * 6) * 1.4 * s;
+  ctx.save();
+  // warm rim from the alley lamps on the side facing the player
+  ctx.strokeStyle = 'rgba(255,205,130,.55)'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(e.x + 3 * s, e.y - 52 * s + bob, 30 * s, -0.9, 0.75); ctx.stroke();
+  // held item raised during windup: the throw reads before it flies
+  if (e.wind > 0) {
+    const k = 1 - Math.max(0, e.wind) / .62;
+    const hx = e.x + 31 * s, hy = e.y - (84 + 14 * k) * s;
+    ctx.globalAlpha = .25 + .75 * k;
+    Art.item(ctx, e.item, hx, hy, .95 * s, Math.sin(t * 10) * .3);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(255,120,90,' + (.5 + .5 * Math.sin(t * 16)) + ')';
+    ctx.lineWidth = 2; circle(ctx, hx, hy, (13 + 3 * Math.sin(t * 16)) * s); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function render() {
   syncView();
   const ctx = View.ctx;
@@ -1991,6 +2088,7 @@ function render() {
   // moving laundry line between buildings
   drawLaundry(ctx);
   Art.leftDecor(ctx);
+  drawNightDetails(ctx);
 
   // aim lock ring on the enemy the throw will hit
   const lockId = (G.aiming && G.aiming.snap) || (G.lastArc && G.lastArc.t < .18 && G.lastArc.snap);
@@ -2031,6 +2129,7 @@ function render() {
       drawEnemy(ctx, e); ctx.restore();
     } else drawEnemy(ctx, e);
   }
+  for (const e of order) drawCharDetail(ctx, e);
   for (const b of Art.BALC) Art.balconyFront(ctx, b);
 
   // projectiles
@@ -2409,7 +2508,7 @@ function drawEnemy(ctx, e) {
     ctx.lineWidth = 2.5;
     circle(ctx, e.x, e.y - 52 * e.s, 30 * e.s + 6); ctx.stroke();
     // incoming-throw telegraph: dashed arc from the enemy's hand to your balcony
-    const k = 1 - Math.max(0, e.wind) / .42;
+    const k = 1 - Math.max(0, e.wind) / .62;
     const sx = e.x, sy = e.y - 46 * e.s;
     const tx = Art.YOU.x - 30, ty = Art.YOU.y + 4;
     ctx.save();
@@ -2483,12 +2582,12 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
   let stop = null;
   for (let i = 0; i < 90; i++) {
     vy += g * .012; x += vx * .012; y += vy * .012;
-    if (i % 3 === 0) pts.push({ x, y });
+    if (i % 2 === 0) pts.push({ x, y });
     // stop the preview where the throw would really land, so no dots fly past the target
     let hit = (y > 520 && x < 250);
     for (const e of G.enemies) {
       if (!e.alive) continue;
-      if (dist(x, y, e.x, e.y - 52 * e.s) < 28 * e.s + it.r) { hit = true; break; }
+      if (dist(x, y, e.x, e.y - 52 * e.s) < 30 * e.s + it.r) { hit = true; break; }
     }
     if (hit) { stop = { x, y }; break; }
     if (y > 566 || x < 6 || x > W - 6) break;
@@ -2521,10 +2620,10 @@ function drawAimArc(ctx, angle, power, alpha, snapId) {
   ctx.restore();
   pts.forEach((p, i) => {
     const k = i / pts.length;
-    ctx.globalAlpha = (1 - k * .45) * alpha;
-    ctx.fillStyle = 'rgba(30,14,20,.55)'; circle(ctx, p.x, p.y, 4.3); ctx.fill();
+    ctx.globalAlpha = (1 - k * .25) * alpha;
+    ctx.fillStyle = 'rgba(30,14,20,.65)'; circle(ctx, p.x, p.y, 5.2); ctx.fill();
     ctx.fillStyle = snapped ? '#8ff0a8' : (i < 6 ? '#fff3c4' : '#ffd45e');
-    circle(ctx, p.x, p.y, 3.1); ctx.fill();
+    circle(ctx, p.x, p.y, 3.9); ctx.fill();
   });
   ctx.globalAlpha = alpha;
   // landing marker only when free-aiming (the lock ring marks the target otherwise)
@@ -2577,10 +2676,10 @@ function drawHUD(ctx) {
   // registry of the screen and not of the menu: in play the list is the pause control and the four item
   // cards, on the shop it is the rows and the continue button, and the list is replaced, not appended to.
   hitScreen('play');
-  G.pauseBtn = addButton('pause', 104, 10, 44, 36, 'وقفة', () => { if (setPaused(true)) AudioKit.sfx('ui'); });
-  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, 104, 10, 44, 36, 10); ctx.fill();
+  G.pauseBtn = addButton('pause', 104, 7, 44, 44, 'وقفة', () => { if (setPaused(true)) AudioKit.sfx('ui'); });
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; rr(ctx, 104, 7, 44, 44, 10); ctx.fill();
   ctx.strokeStyle = 'rgba(255,210,120,.45)'; ctx.lineWidth = 1.4; ctx.stroke();
-  ctx.fillStyle = '#ffe9c0'; rr(ctx, 118, 20, 6, 16, 2); ctx.fill(); rr(ctx, 128, 20, 6, 16, 2); ctx.fill();
+  ctx.fillStyle = '#ffe9c0'; rr(ctx, 118, 21, 6, 16, 2); ctx.fill(); rr(ctx, 128, 21, 6, 16, 2); ctx.fill();
   // wave
   text(ctx, 'الموجة ' + G.wave, W / 2 + 16, 20, 15, '#fff');
   text(ctx, 'نقط: ' + G.score, W / 2 + 16, 38, 11, '#ffd45e');
@@ -3284,7 +3383,7 @@ function hitPath(a, s, e, it) {
     // cut: the assist locked a full-drag lob at the low balcony and the throw took health off العم سيد.
     for (const o of G.enemies) {
       if (!o.alive) continue;
-      if (dist(x, y, o.x, o.y - 52 * o.s) < 28 * o.s + it.r) return o === e;
+      if (dist(x, y, o.x, o.y - 52 * o.s) < 30 * o.s + it.r) return o === e;
     }
     if (bounce && x > W - 4 && vx > 0) { vx *= -.55; bounce--; }
     if (y > 520 && x < 250) return false;
